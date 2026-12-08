@@ -59,3 +59,29 @@ python -m pytest tests
 ```
 
 Tests use a synthetic DEM and never call USGS, so they run offline.
+
+## Flow data ingest
+
+`flow/` pulls every data source we use for canyon flow estimates and stores it in SQLite (`data/flow.db`), keeping raw responses gzipped under `data/raw/`.
+
+```bash
+python -m flow.ingest                          # all canyons in flow/canyons.json
+python -m flow.ingest --canyon dingford-creek-wa --days 30
+python -m flow.ingest --history-start 2025-10-01   # also pull reanalysis weather
+```
+
+For each canyon it fetches:
+
+| Source | What |
+| --- | --- |
+| RopeWiki | Coordinates, page text, linked USGS gauges, flow (cfs) mentions |
+| Catchment (`catchment.py`) | Polygon, area and elevation; weather sample points inside it |
+| USGS | Active gauges within 25 km plus hints, drainage areas, 15-minute discharge and stage |
+| NOAA NWPS | Official river forecasts at those gauges; National Water Model reach flow |
+| NWS | Gridded forecast (rain, snowfall, snow level) and active alerts |
+| Open-Meteo | Hourly recent weather and 16-day forecast at catchment points, plus history |
+| SNOTEL | Snow water equivalent, depth, precipitation and temperature at the nearest stations |
+
+Each source runs independently, so one failing does not stop the rest; the run summary in the `runs` table says what worked. Forecasts are stored per issue time, so running it on a schedule builds up the record needed to score forecast skill later.
+
+Starting canyons are Twin Falls, Wallace Falls and Dingford Creek in Washington.
