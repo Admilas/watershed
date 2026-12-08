@@ -34,6 +34,7 @@ from typing import Callable, Optional
 from . import report
 from .http import Http
 from .sources import nwps, nws, openmeteo, ropewiki, snotel, usgs
+from .sources.geo import haversine_km
 from .store import Site, Store
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -162,9 +163,21 @@ def ingest_canyon(run: Run, http: Http, canyon: dict, days: int, history_start: 
         extra = [g for g in canyon.get("gauge_hints", []) + rw_gauges if g not in wanted]
         sites = near + usgs.site_info(http, extra)
         for s in sites:
-            s.meta.setdefault("candidate_for", [])
-            s.meta["candidate_for"] = sorted(set(s.meta["candidate_for"]) | {cid})
-            s.meta["linked_by_ropewiki"] = s.meta["usgs_id"] in rw_gauges
+            # A gauge can serve several canyons: merge with what earlier canyons
+            # stored instead of overwriting it, and keep distance per canyon.
+            prev_site = store.get_site(s.id)
+            prev = (prev_site.meta or {}) if prev_site else {}
+            s.meta["candidate_for"] = sorted(set(prev.get("candidate_for", [])) | {cid})
+            if s.meta.get("distance_km") is None:
+                s.meta["distance_km"] = round(haversine_km(lat, lon, s.lat, s.lon), 2)
+            s.meta["near"] = {**prev.get("near", {}), cid: s.meta["distance_km"]}
+            rw = set(prev.get("ropewiki_linked_for", []))
+            if s.meta["usgs_id"] in rw_gauges:
+                rw.add(cid)
+            else:
+                rw.discard(cid)
+            s.meta["ropewiki_linked_for"] = sorted(rw)
+            s.meta["linked_by_ropewiki"] = bool(rw)
         store.upsert_sites(sites)
         gauges = [s.meta["usgs_id"] for s in sites]
         return {"gauges": gauges}

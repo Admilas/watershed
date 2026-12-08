@@ -247,3 +247,32 @@ def test_sample_points_inside_catchment():
     pts = ingest.sample_points(poly, n=5)
     assert len(pts) == 5
     assert all(poly.contains(Point(lon, lat)) for lat, lon in pts)
+
+
+def test_nwm_asks_one_series_per_request():
+    http = FakeHttp(full_routes())
+    seen = []
+    orig = http.get
+    def get(url, params=None, headers=None):
+        if "/reaches/" in url:
+            assert "," not in (params or {}).get("series", ""), params
+            seen.append(params["series"])
+        return orig(url, params, headers)
+    http.get = get
+    nwps.nwm_reach(http, "usgs:12141300", "23989317")
+    assert seen == nwps.NWM_SERIES
+
+
+def test_gauge_shared_by_two_canyons_keeps_both(tmp_path, monkeypatch):
+    http = FakeHttp(full_routes())
+    monkeypatch.setattr(ingest, "Http", lambda raw_dir=None: http)
+    db = str(tmp_path / "flow.db")
+    base = {"name": "C", "ropewiki_title": "Dingford Creek", "ropewiki_search": "Dingford",
+            "state": "WA", "gauge_hints": ["12141300"]}
+    canyons = [{**base, "id": "a"}, {**base, "id": "b", "approx_lat": 47.6, "approx_lon": -121.4}]
+    cfg = tmp_path / "c.json"
+    cfg.write_text(json.dumps({"canyons": canyons}))
+    ingest.main(["--config", str(cfg), "--db", db, "--raw-dir", "", "--no-catchment"])
+    meta = json.loads(rows(db, "SELECT meta FROM sites WHERE id='usgs:12141300'")[0][0])
+    assert meta["candidate_for"] == ["a", "b"]
+    assert set(meta["near"]) == {"a", "b"}

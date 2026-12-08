@@ -21,6 +21,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
+import re
 from typing import Optional
 
 from .store import Store
@@ -99,6 +100,23 @@ class Reader:
 # ---------------------------------------------------------------- flow
 
 
+# Gauges whose flow is set by a dam, diversion or powerhouse say nothing about
+# a natural canyon nearby. Most say so in their name; the rest are listed.
+REGULATED_NAME = re.compile(
+    r"POWER ?PLANT|POWERHOUSE|\bDAM\b|DIVERSION|REGULATING|RESERVOIR|\bLAKE\b|CANAL|DITCH|"
+    r"PURIFICATION|PENSTOCK|SPILLWAY|TAILRACE|FLUME", re.I)
+REGULATED_USGS = {
+    "12116500",  # Cedar River at Cedar Falls: below Masonry Dam (Seattle water supply)
+    "12117500",  # Cedar River near Landsburg: below Chester Morse / Masonry Dam
+    "12148000",  # South Fork Tolt River near Carnation: below South Fork Tolt Dam
+    "12148500",  # Tolt River near Carnation: below South Fork Tolt Dam
+}
+
+
+def is_regulated(usgs_id: str, name: str) -> bool:
+    return usgs_id in REGULATED_USGS or bool(REGULATED_NAME.search(name or ""))
+
+
 def donor_score(area_ratio: float, distance_km: float) -> float:
     """Lower is better: size mismatch (in orders of magnitude) plus distance."""
     return abs(math.log10(area_ratio)) + distance_km / 40.0
@@ -128,23 +146,31 @@ def flow_report(r: Reader, canyon_id: str, area_km2: Optional[float], now: dt.da
         return out
 
     candidates = []
+    skipped_regulated = 0
     for g in r.sites("usgs_gauge"):
         m = g["meta"]
         if canyon_id not in m.get("candidate_for", []) or not m.get("drain_area_km2"):
+            continue
+        if is_regulated(m.get("usgs_id", ""), g["name"]):
+            skipped_regulated += 1
             continue
         latest = r.latest(g["id"], "discharge", now)
         if not latest:
             continue
         ratio = area_km2 / m["drain_area_km2"]
-        dist = m.get("distance_km") or 0.0
+        dist = m.get("near", {}).get(canyon_id, m.get("distance_km")) or 0.0
+        rw_linked = (canyon_id in m["ropewiki_linked_for"]) if "ropewiki_linked_for" in m \
+            else bool(m.get("linked_by_ropewiki"))
         candidates.append({
             "site_id": g["id"], "usgs_id": m["usgs_id"], "name": g["name"],
             "drain_area_km2": m["drain_area_km2"], "distance_km": dist,
-            "linked_by_ropewiki": bool(m.get("linked_by_ropewiki")),
-            "area_ratio": round(ratio, 4), "score": donor_score(ratio, dist) - (0.3 if m.get("linked_by_ropewiki") else 0),
+            "linked_by_ropewiki": rw_linked,
+            "area_ratio": round(ratio, 4), "score": donor_score(ratio, dist) - (0.3 if rw_linked else 0),
             "time": latest[0], "gauge_cfs": latest[1],
             "gauge_cfs_6h_ago": r.value_near(g["id"], "discharge", _parse(latest[0]) - dt.timedelta(hours=6)),
         })
+    if skipped_regulated:
+        out["notes"].append(f"Skipped {skipped_regulated} nearby gauge(s) below dams or diversions.")
     if not candidates:
         out["notes"].append("No nearby USGS gauge with recent flow and a known drainage area.")
         return out

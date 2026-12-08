@@ -1,5 +1,5 @@
 {
-  "_note": "Coordinates and gauge ids here are fallbacks and hints only, from memory and not yet verified. The ingest prefers RopeWiki's coordinates and discovers nearby USGS gauges itself.",
+  "_note": "Coordinates are USGS GNIS points (Twin Falls and Wallace Falls: the falls; Dingford Creek: its mouth at the Middle Fork Snoqualmie), checked 2026-12-08. Gauge ids are hints. The ingest prefers RopeWiki's coordinates when RopeWiki answers and discovers nearby USGS gauges itself.",
   "canyons": [
     {
       "id": "twin-falls-wa",
@@ -7,9 +7,12 @@
       "ropewiki_title": "Twin Falls (Washington)",
       "ropewiki_search": "Twin Falls",
       "state": "WA",
-      "approx_lat": 47.4523,
-      "approx_lon": -121.7027,
-      "gauge_hints": ["12143400", "12144000"]
+      "approx_lat": 47.4448,
+      "approx_lon": -121.6968,
+      "gauge_hints": [
+        "12143400",
+        "12144000"
+      ]
     },
     {
       "id": "wallace-falls-wa",
@@ -17,9 +20,11 @@
       "ropewiki_title": "Wallace Falls",
       "ropewiki_search": "Wallace Falls",
       "state": "WA",
-      "approx_lat": 47.8667,
-      "approx_lon": -121.6781,
-      "gauge_hints": ["12134500"]
+      "approx_lat": 47.8732,
+      "approx_lon": -121.649,
+      "gauge_hints": [
+        "12134500"
+      ]
     },
     {
       "id": "dingford-creek-wa",
@@ -27,9 +32,11 @@
       "ropewiki_title": "Dingford Creek",
       "ropewiki_search": "Dingford Creek",
       "state": "WA",
-      "approx_lat": 47.5175,
-      "approx_lon": -121.4553,
-      "gauge_hints": ["12141300"]
+      "approx_lat": 47.5157,
+      "approx_lon": -121.454,
+      "gauge_hints": [
+        "12141300"
+      ]
     }
   ]
 }

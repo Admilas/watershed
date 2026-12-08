@@ -134,3 +134,24 @@ def test_ropewiki_nearest_page_used_when_name_is_not_a_page():
         "%5B%5BMy+spot%5D%5D": {"query": {"results": {}}}, **routes}
     site, _ = ropewiki.fetch_near(FakeHttp(routes), "x", 47.5175, -121.4553, "My spot")
     assert site.meta["ropewiki_title"] == "Dingford Creek"
+
+
+def test_regulated_gauges_are_not_donors(store):
+    gauge(store, "12116500", 40.0, 2, [(-1, 50)])          # known regulated id
+    store.upsert_sites([Site("usgs:55555555", "usgs_gauge", "X RIVER AT POWERPLANT", 47.5, -121.5, meta={
+        "usgs_id": "55555555", "drain_area_km2": 40.0, "distance_km": 2, "candidate_for": [CID]})])
+    store.add_observations([Obs("usgs", "usgs:55555555", "discharge", iso(-1), 10, "ft3/s")])
+    gauge(store, "66666666", 80.0, 10, [(-1, 400)])
+    rep = report.build(store, CID, exponent=1.0, now=NOW)["flow"]
+    assert [d["usgs_id"] for d in rep["donors"]] == ["66666666"]
+    assert any("dams or diversions" in n for n in rep["notes"])
+
+
+def test_distance_is_per_canyon(store):
+    store.upsert_sites([Site("usgs:77777777", "usgs_gauge", "Shared", 47.5, -121.5, meta={
+        "usgs_id": "77777777", "drain_area_km2": 40.0, "distance_km": 30,
+        "near": {CID: 2.0, "other": 30}, "candidate_for": [CID, "other"],
+        "ropewiki_linked_for": ["other"], "linked_by_ropewiki": True})])
+    store.add_observations([Obs("usgs", "usgs:77777777", "discharge", iso(-1), 100, "ft3/s")])
+    d = report.build(store, CID, now=NOW)["flow"]["donors"][0]
+    assert d["distance_km"] == 2.0 and not d["linked_by_ropewiki"]
