@@ -3,3 +3,6 @@ access.log
 __pycache__/
 venv
 .env
+.venv/
+.pytest_cache/
+data/

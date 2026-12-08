@@ -339,6 +339,10 @@ window.onload = function () {
             snowpack: formData.get('snowpack') ? 1 : 0,
             snowpack_layer: formData.get('snowpack_layer') || 'tc',
             snowpack_compare_days: computeCompareDays(),
+            flow_report: formData.get('flow_report') ? 1 : 0,
+            gauge_radius_km: formData.get('gauge_radius_km'),
+            flow_exponent: formData.get('flow_exponent'),
+            flow_days: formData.get('flow_days'),
         };
 
         fetch('/', {
@@ -385,6 +389,7 @@ window.onload = function () {
                     <br>
                     <a class="button-link" target="_blank" href="${caltopo_url}">Open in CalTopo</a>
                     ${sentinelHtml}
+                    ${renderReport(data['report'], data['report_md'])}
                     `;
                 responsebox.style.display = 'block';
 
@@ -417,6 +422,12 @@ window.onload = function () {
         responsebox.innerHTML = "";
         responsebox.style.display = 'none';
         clearWatershed();
+    });
+
+    ['gauge_radius_km', 'flow_exponent'].forEach(id => {
+        document.getElementById(id).addEventListener('input', e => {
+            document.getElementById(id + '_value').textContent = e.target.value;
+        });
     });
 
     // Update expand factor value display
@@ -452,3 +463,62 @@ window.onload = function () {
 
 
 };
+
+
+function escapeHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+
+function renderReport(rep, mdPath) {
+    if (!rep) return '';
+    const f = rep.flow, c = rep.conditions, w = c.weather;
+    const n = (v, unit) => (v === null || v === undefined) ? '–' : `${Math.round(v)} ${unit}`;
+    const flags = c.flags.length ? c.flags.map(fl =>
+        `<div class="flag flag-${escapeHtml(fl.level)}">${escapeHtml(fl.text)}</div>`).join('')
+        : '<div class="flag flag-ok">No warnings from weather, alerts or snowpack.</div>';
+
+    let flowHtml = '<p>No flow estimate.</p>';
+    if (f.estimate_cfs !== null) {
+        flowHtml = `
+            <div class="flow-headline">${Math.round(f.estimate_cfs)} cfs
+                <span class="flow-sub">range ${Math.round(f.range_cfs[0])}–${Math.round(f.range_cfs[1])} cfs ·
+                ${escapeHtml(f.trend || 'trend unknown')} · confidence ${escapeHtml(f.confidence)}</span></div>
+            <table class="report-table"><tr><th>Gauge</th><th>Drains</th><th>Away</th><th>Gauge flow</th><th>Scaled</th></tr>
+            ${f.donors.map(d => `<tr>
+                <td><a target="_blank" href="https://waterdata.usgs.gov/monitoring-location/USGS-${escapeHtml(d.usgs_id)}/">${escapeHtml(d.name)}</a></td>
+                <td>${n(d.drain_area_km2, 'km²')}</td><td>${n(d.distance_km, 'km')}</td>
+                <td>${n(d.gauge_cfs, 'cfs')}</td><td>${n(d.scaled_cfs, 'cfs')}</td></tr>`).join('')}
+            </table>`;
+        if (f.forecast.length) {
+            flowHtml += `<div class="report-label">Forecast, daily max (${escapeHtml(f.forecast[0].source)}, scaled)</div>
+                <div class="forecast-row">${f.forecast.map(p =>
+                    `<div><span>${escapeHtml(p.date.slice(5))}</span><b>${Math.round(p.scaled_cfs)}</b></div>`).join('')}</div>`;
+        }
+    }
+    flowHtml += f.notes.map(t => `<p class="report-note">${escapeHtml(t)}</p>`).join('');
+
+    const snow = c.snowpack.map(s => `<li>${escapeHtml(s.name)} (${n(s.elevation_m, 'm')}): ${escapeHtml(s.swe_in)} in water
+        ${s.swe_change_7d_in === null ? '' : `(${s.swe_change_7d_in > 0 ? '+' : ''}${escapeHtml(s.swe_change_7d_in)} in / 7 d)`}</li>`).join('');
+    const fl = w.freezing_level_next_72h_m;
+    const rw = c.ropewiki ? `<div class="report-label">RopeWiki: <a target="_blank" href="${escapeHtml(c.ropewiki.url)}">${escapeHtml(c.ropewiki.title)}</a></div>
+        ${c.ropewiki.cfs_mentions.slice(0, 5).map(m => `<blockquote>${escapeHtml(m.context)}</blockquote>`).join('')}` : '';
+
+    return `
+        <div class="report">
+            <h2>Flow report</h2>
+            ${flowHtml}
+            <h2>Condition report</h2>
+            ${flags}
+            <table class="report-table">
+                <tr><th></th><th>Last 24 h</th><th>Last 72 h</th><th>Next 24 h</th><th>Next 72 h</th><th>Next 7 d</th></tr>
+                <tr><td>Rain</td><td>${n(w.past_24h_precip_mm, 'mm')}</td><td>${n(w.past_72h_precip_mm, 'mm')}</td>
+                    <td>${n(w.next_24h_precip_mm, 'mm')}</td><td>${n(w.next_72h_precip_mm, 'mm')}</td><td>${n(w.next_7d_precip_mm, 'mm')}</td></tr>
+            </table>
+            <p>Now ${n(w.temperature_c, '°C')} · snow on ground ${w.snow_depth_m === null ? '–' : escapeHtml(w.snow_depth_m) + ' m'}
+               ${fl ? ` · freezing level next 72 h ${fl[0]}–${fl[1]} m` : ''}</p>
+            ${snow ? `<div class="report-label">Snowpack (SNOTEL)</div><ul>${snow}</ul>` : ''}
+            ${rw}
+            <p class="report-note">${escapeHtml(rep.disclaimer)}</p>
+            ${mdPath ? `<a class="button-link" target="_blank" href="${location.origin}/${encodeURI(mdPath)}">Download report</a>` : ''}
+        </div>`;
+}
