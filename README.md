@@ -85,3 +85,12 @@ For each canyon it fetches:
 Each source runs independently, so one failing does not stop the rest; the run summary in the `runs` table says what worked. Forecasts are stored per issue time, so running it on a schedule builds up the record needed to score forecast skill later.
 
 Starting canyons are Twin Falls, Wallace Falls and Dingford Creek in Washington.
+
+## Flow and condition report
+
+Tick **Flow & conditions** under More Options (on by default) and the calculator also returns:
+
+- **Flow report**: the canyon's flow estimated from up to three nearby USGS gauges, scaled by drainage area (`gauge flow × (canyon area ÷ gauge area)^exponent`), with a range, trend, confidence, and the NWS or National Water Model forecast scaled the same way.
+- **Condition report**: warnings (NWS alerts, heavy rain, rain on snow), rain in the last and next 24 h / 72 h / 7 days over the catchment, freezing level, snowpack at nearby SNOTEL stations, and what the RopeWiki page says about flow.
+
+Options: gauge search radius, scaling exponent and days of history. The report can be downloaded as Markdown. The same thing runs from Python with `flow.ingest.report_for_point(lat, lon, ...)`.

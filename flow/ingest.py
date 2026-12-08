@@ -31,6 +31,7 @@ import sys
 import traceback
 from typing import Callable, Optional
 
+from . import report
 from .http import Http
 from .sources import nwps, nws, openmeteo, ropewiki, snotel, usgs
 from .store import Site, Store
@@ -101,25 +102,36 @@ class Run:
 
 
 def ingest_canyon(run: Run, http: Http, canyon: dict, days: int, history_start: Optional[dt.date],
-                  workdir: str, gauge_radius_km: float, use_catchment: bool) -> None:
+                  workdir: str, gauge_radius_km: float, use_catchment: bool,
+                  fixed_coords: bool = False, catchment_result=None) -> None:
+    """fixed_coords: the coordinates in `canyon` are what the user picked, so
+    RopeWiki only adds page facts and never moves the point.
+    catchment_result: an already-computed catchment.CatchmentResult to reuse."""
     store, cid = run.store, canyon["id"]
     lat, lon = canyon.get("approx_lat"), canyon.get("approx_lon")
     rw_gauges: list[str] = []
 
     def do_ropewiki():
         nonlocal lat, lon, rw_gauges
-        site, events = ropewiki.fetch_canyon(http, cid, canyon.get("ropewiki_title"),
-                                             canyon.get("ropewiki_search", canyon["name"]))
+        if fixed_coords:
+            site, events = ropewiki.fetch_near(http, cid, lat, lon, canyon.get("ropewiki_title"))
+        else:
+            site, events = ropewiki.fetch_canyon(http, cid, canyon.get("ropewiki_title"),
+                                                 canyon.get("ropewiki_search", canyon["name"]))
         if site is None:
-            raise LookupError(f"no RopeWiki page with coordinates for {canyon['name']!r}")
+            raise LookupError(f"no RopeWiki page found for {canyon['name']!r}")
+        if fixed_coords:
+            site.lat, site.lon = lat, lon
+            site.name = canyon["name"] or site.name
         lat, lon = site.lat, site.lon
         rw_gauges = site.meta["ropewiki_usgs_sites"]
         store.upsert_sites([site])
         store.add_events(events)
-        return {"title": site.name, "lat": lat, "lon": lon, "usgs_sites": rw_gauges}
+        return {"title": site.meta.get("ropewiki_title"), "lat": lat, "lon": lon, "usgs_sites": rw_gauges}
 
     if run.step(cid, "ropewiki", do_ropewiki) is None:
-        store.upsert_sites([Site(cid, "canyon", canyon["name"], lat, lon, meta={"coords": "approximate"})])
+        store.upsert_sites([Site(cid, "canyon", canyon["name"], lat, lon,
+                                 meta={} if fixed_coords else {"coords": "approximate"})])
     if lat is None:
         return
 
@@ -127,7 +139,10 @@ def ingest_canyon(run: Run, http: Http, canyon: dict, days: int, history_start: 
 
     def do_catchment():
         nonlocal points, stats
-        points, stats = catchment_points(lat, lon, workdir, use_catchment)
+        if catchment_result is not None:
+            points, stats = sample_points(catchment_result.polygon), catchment_result.stats()
+        else:
+            points, stats = catchment_points(lat, lon, workdir, use_catchment)
         if stats:
             site = store.get_site(cid)
             site.meta["catchment"] = stats
@@ -209,11 +224,45 @@ def ingest_canyon(run: Run, http: Http, canyon: dict, days: int, history_start: 
 
     def do_snotel():
         stations = snotel.stations_near(http, lat, lon, state=canyon.get("state", "WA"))
+        for st in stations:
+            prev = store.get_site(st.id)
+            st.meta["near"] = {**(prev.meta.get("near", {}) if prev else {}), cid: st.meta["distance_km"]}
         store.upsert_sites(stations)
         rows = store.add_observations(snotel.daily(http, [s.meta["triplet"] for s in stations], days=days))
         return {"stations": [s.name for s in stations], "rows": rows}
 
     run.step(cid, "snotel", do_snotel)
+
+
+def point_id(lat: float, lon: float) -> str:
+    return f"pt:{lat:.4f},{lon:.4f}"
+
+
+def report_for_point(lat: float, lon: float, name: str = "", ropewiki_title: Optional[str] = None,
+                     catchment_result=None, db: str = "data/flow.db", raw_dir: Optional[str] = "data/raw",
+                     workdir: str = "output", days: int = 7, gauge_radius_km: float = 25.0,
+                     exponent: float = report.DEFAULT_EXPONENT, state: str = "WA") -> dict:
+    """What the web form calls: ingest everything for the user's point, then
+    build the flow and condition reports from the store. Blocking; run it in
+    a worker thread from async code."""
+    os.makedirs(os.path.dirname(db) or ".", exist_ok=True)
+    store = Store(db)
+    try:
+        run = Run(store)
+        run_id = store.start_run()
+        cid = point_id(lat, lon)
+        canyon = {"id": cid, "name": name or ropewiki_title or f"{lat:.4f}, {lon:.4f}",
+                  "ropewiki_title": ropewiki_title or name or None, "approx_lat": lat, "approx_lon": lon,
+                  "state": state}
+        ingest_canyon(run, Http(raw_dir=raw_dir), canyon, days, None, workdir, gauge_radius_km,
+                      use_catchment=catchment_result is not None, fixed_coords=True,
+                      catchment_result=catchment_result)
+        store.finish_run(run_id, run.summary)
+        rep = report.build(store, cid, exponent=exponent)
+        rep["sources"] = run.summary.get(cid, {})
+        return rep
+    finally:
+        store.close()
 
 
 def main(argv: Optional[list[str]] = None) -> int:

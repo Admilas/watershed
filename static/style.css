@@ -389,3 +389,22 @@ button:disabled {
     0% { transform: rotate(0deg); }
     100% { transform: rotate(360deg); }
 } */
+
+/* Flow and condition report */
+.report { margin-top: 16px; }
+.report h2 { font-size: 18px; margin: 18px 0 8px; }
+.flow-headline { font-size: 28px; font-weight: 600; }
+.flow-sub { display: block; font-size: 13px; font-weight: 400; color: #555; }
+.report-table { border-collapse: collapse; margin: 8px 0; font-size: 13px; width: 100%; }
+.report-table th, .report-table td { border-bottom: 1px solid #ddd; padding: 4px 6px; text-align: left; }
+.report-label { font-weight: 600; margin-top: 10px; font-size: 14px; }
+.report-note { font-size: 12px; color: #666; }
+.forecast-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.forecast-row div { border: 1px solid #ddd; border-radius: 6px; padding: 4px 8px; text-align: center; font-size: 12px; }
+.forecast-row span { display: block; color: #666; }
+.flag { border-radius: 6px; padding: 6px 10px; margin: 4px 0; font-size: 14px; }
+.flag-danger { background: #fde2e1; border-left: 4px solid #c62828; }
+.flag-warning { background: #fff4d6; border-left: 4px solid #e0a100; }
+.flag-info { background: #e6f0fb; border-left: 4px solid #1e6fc8; }
+.flag-ok { background: #e7f5e9; border-left: 4px solid #2e7d32; }
+.report blockquote { margin: 4px 0 4px 8px; padding-left: 8px; border-left: 3px solid #ccc; font-size: 13px; color: #444; }

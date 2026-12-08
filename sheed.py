@@ -15,6 +15,8 @@ from shapely.geometry import mapping
 from dotenv import load_dotenv
 
 import catchment
+from flow import ingest as flow_ingest
+from flow import report as flow_report
 import snowpack
 
 load_dotenv()
@@ -57,6 +59,8 @@ class Watershed:
         snowpack: bool = False,
         snowpack_layer: str = "tc",
         snowpack_compare_days: int = 0,
+        flow_report: bool = False,
+        flow_params: dict | None = None,
     ):
         self.id = client_id  # if client_id else make_id()
         self.outdir = "output"
@@ -70,9 +74,14 @@ class Watershed:
         self.snowpack = snowpack
         self.snowpack_layer = snowpack_layer
         self.snowpack_compare_days = snowpack_compare_days
+        self.flow_report = flow_report
+        self.flow_params = flow_params or {}
+        self.report = None
+        self.report_md = None
         self.snapped_x = None
         self.snapped_y = None
 
+        self.name_given = name
         if not name:
             self._generate_default_name()
         else:
@@ -120,6 +129,8 @@ class Watershed:
         self.geojson = await self.export_geojson()
         self.kml = await self.export_kml()
         self.sentinels = await self.export_sentinels() if self.snowpack else []
+        if self.flow_report:
+            await self.export_flow_report()
         await self._log("Done!")
 
     async def export_geojson(self) -> str:
@@ -217,6 +228,30 @@ class Watershed:
             paired.append(cur)
         return paired
 
+    async def export_flow_report(self) -> None:
+        """Pull gauges, forecasts, weather and snow for this point and build the
+        flow and condition reports (see flow/report.py)."""
+        await self._log("Building flow and condition report (gauges, NOAA, NWS, Open-Meteo, SNOTEL)...")
+        try:
+            self.report = await asyncio.to_thread(
+                flow_ingest.report_for_point,
+                self.lat, self.lon, name=self.name_given, ropewiki_title=self.name_given or None,
+                catchment_result=self.catchment, workdir=self.outdir, **self.flow_params,
+            )
+        except Exception as e:  # report is an add-on; never fail the watershed for it
+            logging.exception("flow report failed")
+            await self._log(f"Flow report failed: {e}")
+            return
+        for source, result in self.report.get("sources", {}).items():
+            if not result.get("ok"):
+                await self._log(f"Flow report: {source} unavailable ({result.get('error', '')[:120]})")
+        filename = f"{self.outdir}/flow report - {self.name}.md"
+        with open(filename, "w") as f:
+            f.write(flow_report.to_markdown(self.report))
+        self.report_md = filename
+        est = self.report["flow"]["estimate_cfs"]
+        await self._log(f"Flow report done: {'%.0f cfs' % est if est is not None else 'no flow estimate'}")
+
     async def export_kml(self) -> str:
         if not self.catchment_shapes:
             raise
@@ -277,6 +312,13 @@ async def handle_submit(request):
         snowpack_on = bool(int(data.get("snowpack", 0)))
         snowpack_layer = data.get("snowpack_layer", "tc")
         snowpack_compare_days = max(0, int(data.get("snowpack_compare_days", 0) or 0))
+        flow_on = bool(int(data.get("flow_report", 0) or 0))
+        flow_params = {
+            "days": min(60, max(1, int(data.get("flow_days", 7) or 7))),
+            "gauge_radius_km": min(100.0, max(5.0, float(data.get("gauge_radius_km", 25) or 25))),
+            "exponent": min(1.2, max(0.5, float(data.get("flow_exponent", flow_report.DEFAULT_EXPONENT)
+                                                or flow_report.DEFAULT_EXPONENT))),
+        }
 
     except (KeyError, ValueError):
         return web.Response(text="Invalid input", status=400)
@@ -285,6 +327,7 @@ async def handle_submit(request):
         lat, lon, name, expand_factor, client_id, dem, snap,
         snowpack=snowpack_on, snowpack_layer=snowpack_layer,
         snowpack_compare_days=snowpack_compare_days,
+        flow_report=flow_on, flow_params=flow_params,
     )
     await watershed.work()
 
@@ -299,6 +342,8 @@ async def handle_submit(request):
     response_content["lon"] = watershed.lon
     response_content["name"] = watershed.name
     response_content["catchment"] = watershed.catchment.stats()
+    response_content["report"] = watershed.report
+    response_content["report_md"] = watershed.report_md
 
     return web.Response(text=json.dumps(response_content), content_type="text/json")
 

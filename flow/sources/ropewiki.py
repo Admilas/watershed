@@ -87,3 +87,30 @@ def fetch_canyon(http: Http, canyon_id: str, title: Optional[str], search_query:
               {"usgs_sites": gauges, "cfs_mentions": cfs_mentions(text)}),
     ]
     return site, events
+
+
+def pages_near(http: Http, lat: float, lon: float, radius_km: float = 1.5, limit: int = 5) -> list[dict]:
+    """RopeWiki pages with coordinates within radius_km, nearest first."""
+    from .geo import haversine_km
+    data = http.get_json(API, {
+        "action": "ask", "format": "json",
+        "query": f"[[Has coordinates::{lat:.5f}, {lon:.5f} ({radius_km} km)]]|?Has coordinates|limit={limit * 4}"})
+    out = []
+    for title, page in ((data.get("query") or {}).get("results") or {}).items():
+        pts = page.get("printouts", {}).get("Has coordinates") or []
+        if pts and pts[0].get("lat") is not None:
+            d = haversine_km(lat, lon, float(pts[0]["lat"]), float(pts[0]["lon"]))
+            out.append({"title": title, "distance_km": round(d, 3)})
+    return sorted(out, key=lambda p: p["distance_km"])[:limit]
+
+
+def fetch_near(http: Http, canyon_id: str, lat: float, lon: float, title: Optional[str] = None):
+    """Page facts for user-picked coordinates: the named page if it exists,
+    otherwise the nearest RopeWiki page within 1.5 km."""
+    chosen = title if title and coordinates(http, title) else None
+    if not chosen:
+        near = pages_near(http, lat, lon)
+        chosen = near[0]["title"] if near else None
+    if not chosen:
+        return None, []
+    return fetch_canyon(http, canyon_id, chosen, chosen)
