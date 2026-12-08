@@ -1,0 +1,38 @@
+{
+ "params": {
+  "exponent": 1.2,
+  "dist_scale_km": 15,
+  "same_basin_bonus": 0.0,
+  "elev_scale_m": 0.0,
+  "max_donors": 3,
+  "weight_power": 1.0
+ },
+ "error_model": {
+  "intercept": -0.203,
+  "per_decade_area_mismatch": 1.2856,
+  "per_10km": 0.4054,
+  "same_basin": -0.1694,
+  "residual_sd": 0.3715,
+  "n_creeks": 17
+ },
+ "objective_before": 0.5624,
+ "objective_after": 0.4918,
+ "cross_validation": {
+  "objective_held_out": 0.5254,
+  "folds": 2,
+  "typical_error_held_out": 0.4691,
+  "median_creek_error_held_out": 0.3161,
+  "summer_error_held_out": 0.5817
+ },
+ "n_creeks": 17,
+ "period": [
+  "2018-10-01",
+  "2026-09-30"
+ ],
+ "region_bbox": [
+  -122.35,
+  46.6,
+  -120.9,
+  49.0
+ ]
+}

@@ -21,13 +21,31 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
+import os
 import re
 from typing import Optional
 
 from .store import Store
 
-DEFAULT_EXPONENT = 0.85
-MAX_DONORS = 3
+# Tuned by backtesting on gauged Washington creeks (python -m flow.calibrate
+# tune); see flow/calibration/REPORT.md. Falls back to the hand-set values.
+_CAL_FILE = os.path.join(os.path.dirname(__file__), "calibration", "params.json")
+
+
+def _load_calibration() -> dict:
+    try:
+        with open(_CAL_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+CALIBRATION = _load_calibration()
+_P = CALIBRATION.get("params", {})
+DEFAULT_EXPONENT = float(_P.get("exponent", 0.85))
+DIST_SCALE_KM = float(_P.get("dist_scale_km", 40.0))
+MAX_DONORS = int(_P.get("max_donors", 3))
+ERROR_MODEL = CALIBRATION.get("error_model")
 HEAVY_RAIN_72H_MM = 50.0
 MODERATE_RAIN_72H_MM = 20.0
 
@@ -110,6 +128,8 @@ REGULATED_USGS = {
     "12117500",  # Cedar River near Landsburg: below Chester Morse / Masonry Dam
     "12148000",  # South Fork Tolt River near Carnation: below South Fork Tolt Dam
     "12148500",  # Tolt River near Carnation: below South Fork Tolt Dam
+    "12143700",  # Boxley Creek near Cedar Falls: fed by seepage from Chester Morse Lake
+    "12143900",  # Boxley Creek near Edgewick: same
 }
 
 
@@ -117,9 +137,31 @@ def is_regulated(usgs_id: str, name: str) -> bool:
     return usgs_id in REGULATED_USGS or bool(REGULATED_NAME.search(name or ""))
 
 
-def donor_score(area_ratio: float, distance_km: float) -> float:
-    """Lower is better: size mismatch (in orders of magnitude) plus distance."""
-    return abs(math.log10(area_ratio)) + distance_km / 40.0
+def donor_score(area_ratio: float, distance_km: float, dist_scale_km: float = DIST_SCALE_KM) -> float:
+    """Lower is better: size mismatch (in orders of magnitude) plus distance,
+    where dist_scale_km of distance costs as much as a 10x size mismatch."""
+    return abs(math.log10(area_ratio)) + distance_km / dist_scale_km
+
+
+def expected_error(area_ratio: float, distance_km: float, model: Optional[dict] = None) -> Optional[float]:
+    """Typical miss (as a fraction, 0.3 = ±30%) that the backtest saw for a
+    creek whose best donor had this size ratio and distance."""
+    m = model if model is not None else ERROR_MODEL
+    if not m:
+        return None
+    ln_err = (m["intercept"] + m["per_decade_area_mismatch"] * abs(math.log10(area_ratio))
+              + m["per_10km"] * distance_km / 10.0)
+    return math.exp(max(ln_err, math.log(1.1))) - 1  # never claim better than ±10%
+
+
+def confidence_label(err: float) -> str:
+    if err <= 0.25:
+        return "high"
+    if err <= 0.5:
+        return "medium"
+    if err <= 1.0:
+        return "low"
+    return "very low"
 
 
 def scale(q: float, area_ratio: float, exponent: float) -> float:
@@ -179,7 +221,9 @@ def flow_report(r: Reader, canyon_id: str, area_km2: Optional[float], now: dt.da
     for d in donors:
         d["scaled_cfs"] = round(scale(d["gauge_cfs"], d["area_ratio"], exponent), 1)
         d["trend"] = _trend(d["gauge_cfs"], d["gauge_cfs_6h_ago"])
-        d["weight"] = 1.0 / (d["score"] + 0.1)
+    best_score = min(d["score"] for d in donors)
+    for d in donors:
+        d["weight"] = 1.0 / (d["score"] - best_score + 0.1)  # relative to the best, so never negative
     total_w = sum(d["weight"] for d in donors)
     log_est = sum(d["weight"] * math.log(max(d["scaled_cfs"], 0.01)) for d in donors) / total_w
     est = math.exp(log_est)
@@ -189,12 +233,23 @@ def flow_report(r: Reader, canyon_id: str, area_km2: Optional[float], now: dt.da
 
     best = donors[0]
     ratio_spread = max(scaled) / max(min(scaled), 0.01)
-    if 0.2 <= best["area_ratio"] <= 5 and best["distance_km"] < 15 and ratio_spread < 2:
+    err = expected_error(best["area_ratio"], best["distance_km"])
+    if err is not None:
+        out["typical_error_pct"] = round(err * 100)
+        out["confidence"] = confidence_label(err)
+        if ratio_spread >= 2 and out["confidence"] in ("high", "medium"):
+            out["confidence"] = "low" if out["confidence"] == "medium" else "medium"
+        n = (CALIBRATION.get("n_creeks") or ERROR_MODEL.get("n_creeks"))
+        out["notes"].append(
+            f"In backtests on {n} gauged Washington creeks, estimates from a gauge this size and distance "
+            f"were typically off by about ±{err * 100:.0f}%.")
+    elif 0.2 <= best["area_ratio"] <= 5 and best["distance_km"] < 15 and ratio_spread < 2:
         out["confidence"] = "medium"
     elif 0.02 <= best["area_ratio"] <= 50:
         out["confidence"] = "low"
     else:
         out["confidence"] = "very low"
+    if not 0.02 <= best["area_ratio"] <= 50:
         out["notes"].append(
             f"The closest-sized gauge drains {1 / best['area_ratio']:.0f}x the canyon's area, "
             "so the scaled number is rough. Small canyons react faster and harder to storms than big rivers.")

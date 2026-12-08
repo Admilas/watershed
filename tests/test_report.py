@@ -48,7 +48,8 @@ def test_flow_estimate_blends_donors_and_reads_trend(store):
     assert 90 <= rep["estimate_cfs"] <= 100
     assert rep["range_cfs"] == [90.0, 100.0]
     assert rep["trend"] == "rising"
-    assert rep["confidence"] == "low"  # gauge drains 10x the canyon
+    # gauge drains 10x the canyon: the backtest says that is often off by >2x
+    assert rep["confidence"] == "very low" and rep["typical_error_pct"] > 100
 
 
 def test_stale_gauge_ignored_and_other_canyons_gauges_ignored(store):
@@ -119,7 +120,7 @@ def test_report_for_point_end_to_end(tmp_path, monkeypatch):
     f = rep["flow"]
     assert f["donors"][0]["usgs_id"] == "12141300"
     # 830 cfs at a 398.9 km2 gauge scaled to 40 km2
-    assert f["estimate_cfs"] == pytest.approx(830 * (40 / 398.86) ** 0.85, rel=0.01)
+    assert f["estimate_cfs"] == pytest.approx(830 * (40 / 398.86) ** report.DEFAULT_EXPONENT, rel=0.01)
     assert rep["conditions"]["ropewiki"]["title"] == "Dingford Creek"
     assert any("Flood Watch" in fl["text"] for fl in rep["conditions"]["flags"])
     assert rep["canyon"]["lat"] == 47.5175  # user's point kept
