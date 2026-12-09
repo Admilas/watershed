@@ -155,6 +155,10 @@ class Params:
     elev_scale_m: float = 0.0       # m of gauge-elevation gap that cost as much as 10x size (0 = ignore)
     max_donors: int = 3
     weight_power: float = 1.0       # donor weight = 1 / (score + 0.1) ** weight_power
+    # Rainfall terms (need basin weather; see set_rain). Scaled flow is
+    # multiplied by (target / donor) ** power of:
+    storm_power: float = 0.0        # recent rain+melt index, so a storm that hits one basin harder counts
+    wet_power: float = 0.0          # mean annual precipitation, so wetter basins yield more per km2
 
     def key(self):
         return tuple(asdict(self).values())
@@ -170,6 +174,56 @@ def donor_score(p: Params, target: dict, donor: dict) -> float:
     return s
 
 
+# Basin rainfall context for the rain terms: {"storm": {id: {day: index}},
+# "pann": {id: mm/yr}}. Set once with set_rain() before backtesting.
+_RAIN: Optional[dict] = None
+STORM_DECAY = 0.5   # storm index S[t] = W[t] + STORM_DECAY * S[t-1]
+STORM_EPS_MM = 5.0  # keeps dry-day ratios near 1
+
+
+def build_rain(weather: dict) -> dict:
+    from .rainmodel import water_input
+    storm, pann = {}, {}
+    for sid, wx in weather.items():
+        days = sorted(wx)
+        win = water_input(days, wx)
+        s, idx = 0.0, {}
+        for d in days:
+            s = win.get(d, 0.0) + STORM_DECAY * s
+            idx[d] = s
+        storm[sid] = idx
+        tot = [w["precip_mm"] for w in wx.values() if "precip_mm" in w]
+        pann[sid] = statistics.fmean(tot) * 365.25 if tot else None
+    return {"storm": storm, "pann": pann}
+
+
+def set_rain(ctx: Optional[dict]) -> None:
+    global _RAIN
+    _RAIN = ctx
+
+
+def rain_factor(p: Params, target_id: str, donor_id: str, day: str) -> Optional[float]:
+    """Multiplier on the area-scaled flow from the rain terms; None if the
+    weather needed is missing (the donor is then skipped)."""
+    if not (p.storm_power or p.wet_power):
+        return 1.0
+    if _RAIN is None:
+        return None
+    f = 1.0
+    if p.wet_power:
+        a, b = _RAIN["pann"].get(target_id), _RAIN["pann"].get(donor_id)
+        if not a or not b:
+            return None
+        f *= (a / b) ** p.wet_power
+    if p.storm_power:
+        a = _RAIN["storm"].get(target_id, {}).get(day)
+        b = _RAIN["storm"].get(donor_id, {}).get(day)
+        if a is None or b is None:
+            return None
+        f *= ((a + STORM_EPS_MM) / (b + STORM_EPS_MM)) ** p.storm_power
+    return f
+
+
 def predict_day(p: Params, target: dict, ranked: list[tuple[float, dict]], day: str,
                 daily: dict[str, dict[str, float]]) -> Optional[float]:
     """Blend the best-ranked donors that reported on `day` (log-space, like the report)."""
@@ -178,7 +232,10 @@ def predict_day(p: Params, target: dict, ranked: list[tuple[float, dict]], day: 
         q = daily.get(d["usgs_id"], {}).get(day)
         if q is None:
             continue
-        used.append((score, q * (target["area_km2"] / d["area_km2"]) ** p.exponent))
+        rf = rain_factor(p, target["usgs_id"], d["usgs_id"], day)
+        if rf is None:
+            continue
+        used.append((score, q * (target["area_km2"] / d["area_km2"]) ** p.exponent * rf))
         if len(used) == p.max_donors:
             break
     if not used:
@@ -321,7 +378,8 @@ GRID = {
 MIN_GAIN = 0.002  # ignore changes smaller than this: noise, and they add moving parts
 
 
-def tune(sites, daily, grid=GRID, log=print, only: Optional[list[dict]] = None) -> tuple[Params, list[tuple[float, Params]]]:
+def tune(sites, daily, grid=GRID, log=print, only: Optional[list[dict]] = None,
+         start: Optional[Params] = None) -> tuple[Params, list[tuple[float, Params]]]:
     """Coordinate descent over the grid from the current defaults (a full
     product is ~4000 backtests; this needs a few dozen), repeated until no
     single-setting change helps."""
@@ -333,7 +391,7 @@ def tune(sites, daily, grid=GRID, log=print, only: Optional[list[dict]] = None) 
             cache[p.key()] = objective(backtest(p, sites, daily, tg))
         return cache[p.key()]
 
-    best = Params()
+    best = start or Params()
     best_f = f(best)
     log(f"start {best} -> {best_f:.4f}")
     improved = True
@@ -437,12 +495,64 @@ def write_report(base: list[Score], tuned: list[Score], p0: Params, p1: Params, 
         f.write("\n".join(lines) + "\n")
 
 
+# ---------------------------------------------------------------- rain terms
+
+RAIN_GRID = {
+    "storm_power": [0.0, 0.25, 0.5, 0.75, 1.0],
+    "wet_power": [0.0, 0.5, 1.0, 1.5, 2.0],
+    "exponent": [0.8, 0.9, 1.0, 1.1, 1.2],
+    "dist_scale_km": [10, 15, 20, 30],
+}
+
+
+def rain_main(sites, daily) -> int:
+    """Does basin rainfall improve the transfer? Scored on the weather
+    period only, against the current tuned settings on the same days."""
+    from . import weather_history
+    weather = weather_history.load()
+    if not weather:
+        print("no weather: run python -m flow.weather_history first", file=sys.stderr)
+        return 1
+    set_rain(build_rain(weather))
+    wx_start = weather_history.WX_START
+    dw = {sid: {d: q for d, q in v.items() if d >= wx_start} for sid, v in daily.items()}
+    tg = [t for t in targets(sites, dw) if t["usgs_id"] in weather]
+    cal = json.load(open(PARAMS_FILE))
+    p0 = Params(**cal["params"])
+    base = backtest(p0, sites, dw, tg)
+    p1, _ = tune(sites, dw, grid=RAIN_GRID, only=tg, start=p0)
+    tuned = backtest(p1, sites, dw, tg)
+    # held out: tune on half the creeks, score the other half
+    held: list[Score] = []
+    ids = sorted(t["usgs_id"] for t in tg)
+    for k in range(2):
+        test = {i for n, i in enumerate(ids) if n % 2 == k}
+        pk, _ = tune(sites, dw, grid=RAIN_GRID, log=lambda *_: None,
+                     only=[t for t in tg if t["usgs_id"] not in test], start=p0)
+        held += backtest(pk, sites, dw, [t for t in tg if t["usgs_id"] in test])
+    held_base = backtest(p0, sites, dw, [t for t in tg if t["usgs_id"] in {h.usgs_id for h in held}])
+    res = {"period": [wx_start, END], "params_without_rain": asdict(p0), "params_with_rain": asdict(p1),
+           "objective_without": round(objective(base), 4), "objective_with": round(objective(tuned), 4),
+           "objective_held_out_with": round(objective(held), 4),
+           "objective_held_out_without": round(objective(held_base), 4),
+           "median_creek_without": round(statistics.median(s.median_abs_log for s in base), 4),
+           "median_creek_with": round(statistics.median(s.median_abs_log for s in tuned), 4),
+           "summer_without": round(statistics.fmean(s.summer_median_abs_log for s in base if s.summer_median_abs_log), 4),
+           "summer_with": round(statistics.fmean(s.summer_median_abs_log for s in tuned if s.summer_median_abs_log), 4),
+           "n_creeks": len(tuned)}
+    cal["rain_terms"] = res
+    with open(PARAMS_FILE, "w") as f:
+        json.dump(cal, f, indent=1)
+    print(json.dumps(res, indent=1))
+    return 0
+
+
 # ---------------------------------------------------------------- cli
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m flow.calibrate", description=__doc__.split("\n\n")[0])
-    ap.add_argument("cmd", choices=["fetch", "tune", "score"])
+    ap.add_argument("cmd", choices=["fetch", "tune", "score", "rain"])
     a = ap.parse_args(argv)
     if a.cmd == "fetch":
         http = Http(retries=3, timeout=120)
@@ -455,6 +565,8 @@ def main(argv: Optional[list[str]] = None) -> int:
               f"{len(targets(sites, daily))} are small enough to score", file=sys.stderr)
         return 0
     sites, daily = load()
+    if a.cmd == "rain":
+        return rain_main(sites, daily)
     if a.cmd == "score":
         p = Params(**{k: v for k, v in json.load(open(PARAMS_FILE))["params"].items()}) \
             if os.path.exists(PARAMS_FILE) else Params()

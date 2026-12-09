@@ -156,3 +156,24 @@ def test_distance_is_per_canyon(store):
     store.add_observations([Obs("usgs", "usgs:77777777", "discharge", iso(-1), 100, "ft3/s")])
     d = report.build(store, CID, now=NOW)["flow"]["donors"][0]
     assert d["distance_km"] == 2.0 and not d["linked_by_ropewiki"]
+
+
+def test_rain_driven_forecast_rises_with_forecast_rain(store, monkeypatch):
+    monkeypatch.setattr(report, "RAIN_MODEL", {"coef": [0.0, 0.25, 0.05, 0.0, -0.3, 0.0]})
+    gauge(store, "11111111", 400.0, 8, [(-6, 1000), (-1, 1000)])
+    obs = []
+    for h in range(-72, 24 * 7):
+        t = NOW + dt.timedelta(hours=h)
+        day = (t - dt.timedelta(hours=8)).date()  # Pacific day
+        rain = 3.0 if day == (NOW - dt.timedelta(hours=8)).date() + dt.timedelta(days=2) else 0.0
+        for var, v in (("precipitation", rain), ("temperature_2m", 6.0)):
+            obs.append(Obs("openmeteo", f"{CID}:mean", var, t.isoformat(), v, "", is_forecast=h > 0,
+                           issued_at=NOW.isoformat() if h > 0 else ""))
+    store.add_observations(obs)
+    rf = report.build(store, CID, exponent=1.0, now=NOW)["flow"]["rain_forecast"]
+    assert len(rf) >= 5
+    by_rain = [p for p in rf if p["precip_mm"] > 50]
+    assert len(by_rain) == 1 and by_rain[0]["water_in_mm"] == pytest.approx(72.0)
+    i = rf.index(by_rain[0])
+    assert rf[i]["cfs"] > rf[i - 1]["cfs"] and rf[i + 1]["cfs"] < rf[i]["cfs"]
+    assert "Rain-driven forecast" in report.to_markdown(report.build(store, CID, now=NOW))

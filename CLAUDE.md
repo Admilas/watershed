@@ -38,6 +38,7 @@ App is configured for the 'sea' region with 1GB memory.
 - **catchment.py**: Library for DEM fetching, catchment delineation, area/elevation stats, clipping detection and a per-point result cache. Also a CLI.
 - **sheed.py**: Web server; its Watershed class calls `catchment.delineate()` then writes KML/GeoJSON and Sentinel imagery
 - **flow/calibrate.py**: backtests the gauge-transfer flow model on gauged WA creeks (each treated as ungauged) and tunes its settings; results in `flow/calibration/` (`params.json` is read by `flow/report.py`)
+- **flow/weather_history.py** / **flow/rainmodel.py**: basin weather (NLDI basins + Open-Meteo archive) for the calibration gauges, and the rain-driven flow forecast trained on it (`rainmodel.json`); see `flow/calibration/RAINFALL.md`
 - **snowpack.py**: Sentinel-2 imagery from CalTopo tiles and snow-fraction estimate
 - **tests/**: pytest suite using a synthetic DEM (no network)
 - **Web interface**: aiohttp-based server with WebSocket support for real-time logging

@@ -182,7 +182,8 @@ def _trend(now_q: Optional[float], earlier_q: Optional[float]) -> Optional[str]:
 def flow_report(r: Reader, canyon_id: str, area_km2: Optional[float], now: dt.datetime,
                 exponent: float = DEFAULT_EXPONENT, max_donors: int = MAX_DONORS) -> dict:
     out: dict = {"method": "gauge transfer", "exponent": exponent, "donors": [], "estimate_cfs": None,
-                 "range_cfs": None, "trend": None, "forecast": [], "confidence": "none", "notes": []}
+                 "range_cfs": None, "trend": None, "forecast": [], "rain_forecast": [], "confidence": "none",
+                 "notes": []}
     if not area_km2:
         out["notes"].append("No catchment area, so flow could not be scaled from gauges.")
         return out
@@ -257,6 +258,14 @@ def flow_report(r: Reader, canyon_id: str, area_km2: Optional[float], now: dt.da
         out["notes"].append("Donor gauges disagree by more than 2x; treat the range as the answer.")
 
     out["forecast"] = forecast_scaled(r, donors, exponent, now)
+    out["rain_forecast"] = rain_forecast(r, canyon_id, area_km2, out["estimate_cfs"], now)
+    loo = (_rain_model() or {}).get("leave_one_out", {}).get("3")
+    if out["rain_forecast"] and loo:
+        pct = lambda x: f"±{(math.exp(x) - 1) * 100:.0f}%"
+        out["notes"].append(
+            f"Rain-driven forecast: tested on {_rain_model().get('n_creeks')} gauged WA creeks with known weather, "
+            f"3 days out it was typically off by {pct(loo['model'])} (vs {pct(loo['persistence'])} for "
+            "\"no change\"), on top of the error in today's estimate and in the weather forecast.")
     return out
 
 
@@ -277,6 +286,61 @@ def forecast_scaled(r: Reader, donors: list[dict], exponent: float, now: dt.date
             return [{"date": day, "gauge_cfs": round(v, 1), "scaled_cfs": round(scale(v, d["area_ratio"], exponent), 1),
                      "source": label, "gauge": d["usgs_id"]} for day, v in sorted(daily.items())]
     return []
+
+
+RAIN_MODEL = None
+
+
+def _rain_model() -> Optional[dict]:
+    global RAIN_MODEL
+    if RAIN_MODEL is None:
+        from .rainmodel import load_model
+        RAIN_MODEL = load_model() or {}
+    return RAIN_MODEL or None
+
+
+PACIFIC = dt.timezone(dt.timedelta(hours=-8))  # USGS WA daily values and the rain model use Pacific standard days
+
+
+def daily_weather(r: "Reader", site_id: str, start: dt.datetime, end: dt.datetime) -> dict[str, dict[str, float]]:
+    """Hourly Open-Meteo catchment mean -> {local day: {precip_mm, tmean_c}},
+    complete days only."""
+    days: dict[str, dict[str, list[float]]] = {}
+    for var, key in (("precipitation", "precip_mm"), ("temperature_2m", "tmean_c")):
+        for t, v in r.series(site_id, var, start, end):  # analysis + latest forecast
+            day = _parse(t).astimezone(PACIFIC).date().isoformat()
+            days.setdefault(day, {}).setdefault(key, []).append(v)
+    out = {}
+    for day, vals in days.items():
+        if len(vals.get("precip_mm", [])) >= 20 and vals.get("tmean_c"):
+            out[day] = {"precip_mm": sum(vals["precip_mm"]),
+                        "tmean_c": sum(vals["tmean_c"]) / len(vals["tmean_c"])}
+    return out
+
+
+def rain_forecast(r: "Reader", canyon_id: str, area_km2: float, q0_cfs: float, now: dt.datetime,
+                  days: int = 7) -> list[dict]:
+    """Roll today's flow estimate forward through the weather forecast over
+    the catchment with the rain model trained on gauged WA creeks."""
+    from . import rainmodel
+    m = _rain_model()
+    if not m or not area_km2 or q0_cfs is None:
+        return []
+    site = f"{canyon_id}:mean"
+    wx = daily_weather(r, site, now - dt.timedelta(days=3), now + dt.timedelta(days=days + 1))
+    today = now.astimezone(PACIFIC).date()
+    past = [(today - dt.timedelta(days=k)).isoformat() for k in (2, 1)]
+    future = [(today + dt.timedelta(days=k)).isoformat() for k in range(1, days + 1)]
+    future = [d for d in future if d in wx]
+    if not future:
+        return []
+    depth = r.series(site, "snow_depth", now - dt.timedelta(hours=3), now + dt.timedelta(hours=1))
+    swe0 = (depth[-1][1] * 300.0) if depth else 0.0  # m of snow at ~300 kg/m3 -> mm of water
+    win = rainmodel.water_input(sorted(set(past + [today.isoformat()] + future) & set(wx)), wx, swe0)
+    w_past = [win.get(past[1], 0.0), win.get(today.isoformat(), 0.0)]
+    flows = rainmodel.rollout(m["coef"], q0_cfs, area_km2, w_past, [win.get(d, 0.0) for d in future])
+    return [{"date": d, "cfs": round(q, 1), "precip_mm": round(wx[d]["precip_mm"], 1),
+             "water_in_mm": round(win.get(d, 0.0), 1)} for d, q in zip(future, flows)]
 
 
 # ---------------------------------------------------------------- conditions
@@ -412,6 +476,11 @@ def to_markdown(rep: dict) -> str:
         if f["forecast"]:
             lines += ["", f"Forecast ({f['forecast'][0]['source']} at {f['forecast'][0]['gauge']}, scaled, daily max):", ""]
             lines += [f"- {p['date']}: {p['scaled_cfs']:.0f} cfs" for p in f["forecast"]]
+        if f.get("rain_forecast"):
+            lines += ["", "Rain-driven forecast (today's estimate run through the Open-Meteo forecast over the catchment):", "",
+                      "| Day | Rain + snow | Water reaching the ground | Flow |", "| --- | --- | --- | --- |"]
+            lines += [f"| {p['date']} | {p['precip_mm']:.0f} mm | {p['water_in_mm']:.0f} mm | {p['cfs']:.0f} cfs |"
+                      for p in f["rain_forecast"]]
     else:
         lines.append("No flow estimate.")
     lines += [f"- {n}" for n in f["notes"]]

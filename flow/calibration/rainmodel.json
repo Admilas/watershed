@@ -1,0 +1,44 @@
+{
+ "features": [
+  "const",
+  "sqrt_w_t1",
+  "sqrt_w_t0",
+  "sqrt_w_tm1",
+  "lnq_spec",
+  "sqrt_w_t1_x_lnq"
+ ],
+ "coef": [
+  -0.05994,
+  0.04227,
+  0.01487,
+  -0.0311,
+  -0.01791,
+  -0.00046
+ ],
+ "snow_t_c": 0.5,
+ "melt_mm_per_c": 3.0,
+ "leave_one_out": {
+  "1": {
+   "model": 0.0753,
+   "persistence": 0.0873,
+   "model_wet": 0.184,
+   "persistence_wet": 0.2018,
+   "n_creeks": 17
+  },
+  "3": {
+   "model": 0.1745,
+   "persistence": 0.2121,
+   "model_wet": 0.2882,
+   "persistence_wet": 0.3143,
+   "n_creeks": 17
+  },
+  "5": {
+   "model": 0.2335,
+   "persistence": 0.2828,
+   "model_wet": 0.3255,
+   "persistence_wet": 0.3595,
+   "n_creeks": 17
+  }
+ },
+ "n_creeks": 17
+}

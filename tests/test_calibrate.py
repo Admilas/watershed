@@ -71,3 +71,50 @@ def test_expected_error_grows_with_mismatch_and_distance():
     assert report.expected_error(0.5, 30, m) > report.expected_error(0.5, 5, m)
     assert report.confidence_label(0.1) == "high" and report.confidence_label(0.4) == "medium"
     assert report.confidence_label(0.8) == "low" and report.confidence_label(3) == "very low"
+
+
+# ---------------------------------------------------------------- rain
+
+from flow import rainmodel
+
+
+def test_water_input_stores_snow_and_melts_it():
+    wx = {"d1": {"precip_mm": 20, "tmean_c": -3}, "d2": {"precip_mm": 0, "tmean_c": -1},
+          "d3": {"precip_mm": 5, "tmean_c": 4}}
+    w = rainmodel.water_input(["d1", "d2", "d3"], wx)
+    assert w["d1"] == 0 and w["d2"] == 0
+    assert w["d3"] == pytest.approx(5 + min(20, rainmodel.MELT_MM_PER_C * 4))
+
+
+def test_rain_model_learns_synthetic_response_and_beats_persistence():
+    rnd = random.Random(3)
+    import datetime as dt
+    d0 = dt.date(2022, 1, 1)
+    days = [(d0 + dt.timedelta(days=i)).isoformat() for i in range(800)]
+    wx = {d: {"precip_mm": (rnd.expovariate(1 / 15) if rnd.random() < 0.4 else 0.0), "tmean_c": 8.0} for d in days}
+    area = 30.0
+    true = [0.0, 0.25, 0.05, 0.0, -0.3, 0.0]  # recession + rain response
+    win = rainmodel.water_input(days, wx)
+    flows, q = {}, 50.0
+    for i, d in enumerate(days):
+        if i >= 2:
+            q = rainmodel.step(true, win[d], win[days[i - 1]], win[days[i - 2]], q, area)
+        flows[d] = q
+    site = {"usgs_id": "X", "name": "X", "area_km2": area}
+    X, y = rainmodel._rows(site, flows, win)
+    coef = rainmodel.fit(X, y, ridge=0)
+    assert coef[1] == pytest.approx(0.25, abs=0.02) and coef[4] == pytest.approx(-0.3, abs=0.02)
+    s = {sc.horizon_days: sc for sc in rainmodel.evaluate(coef, site, flows, win)}
+    assert s[3].model < 0.05 < s[3].persistence
+
+
+def test_storm_term_scales_by_basin_rain():
+    cal.set_rain({"storm": {"T": {"d": 45.0}, "D": {"d": 15.0}}, "pann": {"T": 3000.0, "D": 1500.0}})
+    try:
+        p = cal.Params(storm_power=1.0)
+        assert cal.rain_factor(p, "T", "D", "d") == pytest.approx(50 / 20)
+        assert cal.rain_factor(cal.Params(wet_power=1.0), "T", "D", "d") == pytest.approx(2.0)
+        assert cal.rain_factor(p, "T", "missing", "d") is None
+        assert cal.rain_factor(cal.Params(), "T", "missing", "d") == 1.0
+    finally:
+        cal.set_rain(None)
