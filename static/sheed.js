@@ -494,6 +494,11 @@ function renderReport(rep, mdPath) {
                 <div class="forecast-row">${f.forecast.map(p =>
                     `<div><span>${escapeHtml(p.date.slice(5))}</span><b>${Math.round(p.scaled_cfs)}</b></div>`).join('')}</div>`;
         }
+        if (f.rain_forecast && f.rain_forecast.length) {
+            flowHtml += `<div class="report-label">Rain-driven forecast (today's estimate run through the rain forecast)</div>
+                <div class="forecast-row">${f.rain_forecast.map(p =>
+                    `<div><span>${escapeHtml(p.date.slice(5))}</span><b>${Math.round(p.cfs)}</b><span>${Math.round(p.precip_mm)} mm</span></div>`).join('')}</div>`;
+        }
     }
     flowHtml += f.notes.map(t => `<p class="report-note">${escapeHtml(t)}</p>`).join('');
 

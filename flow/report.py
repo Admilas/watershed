@@ -21,12 +21,31 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
+import os
+import re
 from typing import Optional
 
 from .store import Store
 
-DEFAULT_EXPONENT = 0.85
-MAX_DONORS = 3
+# Tuned by backtesting on gauged Washington creeks (python -m flow.calibrate
+# tune); see flow/calibration/REPORT.md. Falls back to the hand-set values.
+_CAL_FILE = os.path.join(os.path.dirname(__file__), "calibration", "params.json")
+
+
+def _load_calibration() -> dict:
+    try:
+        with open(_CAL_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+CALIBRATION = _load_calibration()
+_P = CALIBRATION.get("params", {})
+DEFAULT_EXPONENT = float(_P.get("exponent", 0.85))
+DIST_SCALE_KM = float(_P.get("dist_scale_km", 40.0))
+MAX_DONORS = int(_P.get("max_donors", 3))
+ERROR_MODEL = CALIBRATION.get("error_model")
 HEAVY_RAIN_72H_MM = 50.0
 MODERATE_RAIN_72H_MM = 20.0
 
@@ -99,9 +118,50 @@ class Reader:
 # ---------------------------------------------------------------- flow
 
 
-def donor_score(area_ratio: float, distance_km: float) -> float:
-    """Lower is better: size mismatch (in orders of magnitude) plus distance."""
-    return abs(math.log10(area_ratio)) + distance_km / 40.0
+# Gauges whose flow is set by a dam, diversion or powerhouse say nothing about
+# a natural canyon nearby. Most say so in their name; the rest are listed.
+REGULATED_NAME = re.compile(
+    r"POWER ?PLANT|POWERHOUSE|\bDAM\b|DIVERSION|REGULATING|RESERVOIR|\bLAKE\b|CANAL|DITCH|"
+    r"PURIFICATION|PENSTOCK|SPILLWAY|TAILRACE|FLUME", re.I)
+REGULATED_USGS = {
+    "12116500",  # Cedar River at Cedar Falls: below Masonry Dam (Seattle water supply)
+    "12117500",  # Cedar River near Landsburg: below Chester Morse / Masonry Dam
+    "12148000",  # South Fork Tolt River near Carnation: below South Fork Tolt Dam
+    "12148500",  # Tolt River near Carnation: below South Fork Tolt Dam
+    "12143700",  # Boxley Creek near Cedar Falls: fed by seepage from Chester Morse Lake
+    "12143900",  # Boxley Creek near Edgewick: same
+}
+
+
+def is_regulated(usgs_id: str, name: str) -> bool:
+    return usgs_id in REGULATED_USGS or bool(REGULATED_NAME.search(name or ""))
+
+
+def donor_score(area_ratio: float, distance_km: float, dist_scale_km: float = DIST_SCALE_KM) -> float:
+    """Lower is better: size mismatch (in orders of magnitude) plus distance,
+    where dist_scale_km of distance costs as much as a 10x size mismatch."""
+    return abs(math.log10(area_ratio)) + distance_km / dist_scale_km
+
+
+def expected_error(area_ratio: float, distance_km: float, model: Optional[dict] = None) -> Optional[float]:
+    """Typical miss (as a fraction, 0.3 = ±30%) that the backtest saw for a
+    creek whose best donor had this size ratio and distance."""
+    m = model if model is not None else ERROR_MODEL
+    if not m:
+        return None
+    ln_err = (m["intercept"] + m["per_decade_area_mismatch"] * abs(math.log10(area_ratio))
+              + m["per_10km"] * distance_km / 10.0)
+    return math.exp(max(ln_err, math.log(1.1))) - 1  # never claim better than ±10%
+
+
+def confidence_label(err: float) -> str:
+    if err <= 0.25:
+        return "high"
+    if err <= 0.5:
+        return "medium"
+    if err <= 1.0:
+        return "low"
+    return "very low"
 
 
 def scale(q: float, area_ratio: float, exponent: float) -> float:
@@ -122,29 +182,38 @@ def _trend(now_q: Optional[float], earlier_q: Optional[float]) -> Optional[str]:
 def flow_report(r: Reader, canyon_id: str, area_km2: Optional[float], now: dt.datetime,
                 exponent: float = DEFAULT_EXPONENT, max_donors: int = MAX_DONORS) -> dict:
     out: dict = {"method": "gauge transfer", "exponent": exponent, "donors": [], "estimate_cfs": None,
-                 "range_cfs": None, "trend": None, "forecast": [], "confidence": "none", "notes": []}
+                 "range_cfs": None, "trend": None, "forecast": [], "rain_forecast": [], "confidence": "none",
+                 "notes": []}
     if not area_km2:
         out["notes"].append("No catchment area, so flow could not be scaled from gauges.")
         return out
 
     candidates = []
+    skipped_regulated = 0
     for g in r.sites("usgs_gauge"):
         m = g["meta"]
         if canyon_id not in m.get("candidate_for", []) or not m.get("drain_area_km2"):
+            continue
+        if is_regulated(m.get("usgs_id", ""), g["name"]):
+            skipped_regulated += 1
             continue
         latest = r.latest(g["id"], "discharge", now)
         if not latest:
             continue
         ratio = area_km2 / m["drain_area_km2"]
-        dist = m.get("distance_km") or 0.0
+        dist = m.get("near", {}).get(canyon_id, m.get("distance_km")) or 0.0
+        rw_linked = (canyon_id in m["ropewiki_linked_for"]) if "ropewiki_linked_for" in m \
+            else bool(m.get("linked_by_ropewiki"))
         candidates.append({
             "site_id": g["id"], "usgs_id": m["usgs_id"], "name": g["name"],
             "drain_area_km2": m["drain_area_km2"], "distance_km": dist,
-            "linked_by_ropewiki": bool(m.get("linked_by_ropewiki")),
-            "area_ratio": round(ratio, 4), "score": donor_score(ratio, dist) - (0.3 if m.get("linked_by_ropewiki") else 0),
+            "linked_by_ropewiki": rw_linked,
+            "area_ratio": round(ratio, 4), "score": donor_score(ratio, dist) - (0.3 if rw_linked else 0),
             "time": latest[0], "gauge_cfs": latest[1],
             "gauge_cfs_6h_ago": r.value_near(g["id"], "discharge", _parse(latest[0]) - dt.timedelta(hours=6)),
         })
+    if skipped_regulated:
+        out["notes"].append(f"Skipped {skipped_regulated} nearby gauge(s) below dams or diversions.")
     if not candidates:
         out["notes"].append("No nearby USGS gauge with recent flow and a known drainage area.")
         return out
@@ -153,7 +222,9 @@ def flow_report(r: Reader, canyon_id: str, area_km2: Optional[float], now: dt.da
     for d in donors:
         d["scaled_cfs"] = round(scale(d["gauge_cfs"], d["area_ratio"], exponent), 1)
         d["trend"] = _trend(d["gauge_cfs"], d["gauge_cfs_6h_ago"])
-        d["weight"] = 1.0 / (d["score"] + 0.1)
+    best_score = min(d["score"] for d in donors)
+    for d in donors:
+        d["weight"] = 1.0 / (d["score"] - best_score + 0.1)  # relative to the best, so never negative
     total_w = sum(d["weight"] for d in donors)
     log_est = sum(d["weight"] * math.log(max(d["scaled_cfs"], 0.01)) for d in donors) / total_w
     est = math.exp(log_est)
@@ -163,12 +234,23 @@ def flow_report(r: Reader, canyon_id: str, area_km2: Optional[float], now: dt.da
 
     best = donors[0]
     ratio_spread = max(scaled) / max(min(scaled), 0.01)
-    if 0.2 <= best["area_ratio"] <= 5 and best["distance_km"] < 15 and ratio_spread < 2:
+    err = expected_error(best["area_ratio"], best["distance_km"])
+    if err is not None:
+        out["typical_error_pct"] = round(err * 100)
+        out["confidence"] = confidence_label(err)
+        if ratio_spread >= 2 and out["confidence"] in ("high", "medium"):
+            out["confidence"] = "low" if out["confidence"] == "medium" else "medium"
+        n = (CALIBRATION.get("n_creeks") or ERROR_MODEL.get("n_creeks"))
+        out["notes"].append(
+            f"In backtests on {n} gauged Washington creeks, estimates from a gauge this size and distance "
+            f"were typically off by about ±{err * 100:.0f}%.")
+    elif 0.2 <= best["area_ratio"] <= 5 and best["distance_km"] < 15 and ratio_spread < 2:
         out["confidence"] = "medium"
     elif 0.02 <= best["area_ratio"] <= 50:
         out["confidence"] = "low"
     else:
         out["confidence"] = "very low"
+    if not 0.02 <= best["area_ratio"] <= 50:
         out["notes"].append(
             f"The closest-sized gauge drains {1 / best['area_ratio']:.0f}x the canyon's area, "
             "so the scaled number is rough. Small canyons react faster and harder to storms than big rivers.")
@@ -176,6 +258,14 @@ def flow_report(r: Reader, canyon_id: str, area_km2: Optional[float], now: dt.da
         out["notes"].append("Donor gauges disagree by more than 2x; treat the range as the answer.")
 
     out["forecast"] = forecast_scaled(r, donors, exponent, now)
+    out["rain_forecast"] = rain_forecast(r, canyon_id, area_km2, out["estimate_cfs"], now)
+    loo = (_rain_model() or {}).get("leave_one_out", {}).get("3")
+    if out["rain_forecast"] and loo:
+        pct = lambda x: f"±{(math.exp(x) - 1) * 100:.0f}%"
+        out["notes"].append(
+            f"Rain-driven forecast: tested on {_rain_model().get('n_creeks')} gauged WA creeks with known weather, "
+            f"3 days out it was typically off by {pct(loo['model'])} (vs {pct(loo['persistence'])} for "
+            "\"no change\"), on top of the error in today's estimate and in the weather forecast.")
     return out
 
 
@@ -196,6 +286,61 @@ def forecast_scaled(r: Reader, donors: list[dict], exponent: float, now: dt.date
             return [{"date": day, "gauge_cfs": round(v, 1), "scaled_cfs": round(scale(v, d["area_ratio"], exponent), 1),
                      "source": label, "gauge": d["usgs_id"]} for day, v in sorted(daily.items())]
     return []
+
+
+RAIN_MODEL = None
+
+
+def _rain_model() -> Optional[dict]:
+    global RAIN_MODEL
+    if RAIN_MODEL is None:
+        from .rainmodel import load_model
+        RAIN_MODEL = load_model() or {}
+    return RAIN_MODEL or None
+
+
+PACIFIC = dt.timezone(dt.timedelta(hours=-8))  # USGS WA daily values and the rain model use Pacific standard days
+
+
+def daily_weather(r: "Reader", site_id: str, start: dt.datetime, end: dt.datetime) -> dict[str, dict[str, float]]:
+    """Hourly Open-Meteo catchment mean -> {local day: {precip_mm, tmean_c}},
+    complete days only."""
+    days: dict[str, dict[str, list[float]]] = {}
+    for var, key in (("precipitation", "precip_mm"), ("temperature_2m", "tmean_c")):
+        for t, v in r.series(site_id, var, start, end):  # analysis + latest forecast
+            day = _parse(t).astimezone(PACIFIC).date().isoformat()
+            days.setdefault(day, {}).setdefault(key, []).append(v)
+    out = {}
+    for day, vals in days.items():
+        if len(vals.get("precip_mm", [])) >= 20 and vals.get("tmean_c"):
+            out[day] = {"precip_mm": sum(vals["precip_mm"]),
+                        "tmean_c": sum(vals["tmean_c"]) / len(vals["tmean_c"])}
+    return out
+
+
+def rain_forecast(r: "Reader", canyon_id: str, area_km2: float, q0_cfs: float, now: dt.datetime,
+                  days: int = 7) -> list[dict]:
+    """Roll today's flow estimate forward through the weather forecast over
+    the catchment with the rain model trained on gauged WA creeks."""
+    from . import rainmodel
+    m = _rain_model()
+    if not m or not area_km2 or q0_cfs is None:
+        return []
+    site = f"{canyon_id}:mean"
+    wx = daily_weather(r, site, now - dt.timedelta(days=3), now + dt.timedelta(days=days + 1))
+    today = now.astimezone(PACIFIC).date()
+    past = [(today - dt.timedelta(days=k)).isoformat() for k in (2, 1)]
+    future = [(today + dt.timedelta(days=k)).isoformat() for k in range(1, days + 1)]
+    future = [d for d in future if d in wx]
+    if not future:
+        return []
+    depth = r.series(site, "snow_depth", now - dt.timedelta(hours=3), now + dt.timedelta(hours=1))
+    swe0 = (depth[-1][1] * 300.0) if depth else 0.0  # m of snow at ~300 kg/m3 -> mm of water
+    win = rainmodel.water_input(sorted(set(past + [today.isoformat()] + future) & set(wx)), wx, swe0)
+    w_past = [win.get(past[1], 0.0), win.get(today.isoformat(), 0.0)]
+    flows = rainmodel.rollout(m["coef"], q0_cfs, area_km2, w_past, [win.get(d, 0.0) for d in future])
+    return [{"date": d, "cfs": round(q, 1), "precip_mm": round(wx[d]["precip_mm"], 1),
+             "water_in_mm": round(win.get(d, 0.0), 1)} for d, q in zip(future, flows)]
 
 
 # ---------------------------------------------------------------- conditions
@@ -331,6 +476,11 @@ def to_markdown(rep: dict) -> str:
         if f["forecast"]:
             lines += ["", f"Forecast ({f['forecast'][0]['source']} at {f['forecast'][0]['gauge']}, scaled, daily max):", ""]
             lines += [f"- {p['date']}: {p['scaled_cfs']:.0f} cfs" for p in f["forecast"]]
+        if f.get("rain_forecast"):
+            lines += ["", "Rain-driven forecast (today's estimate run through the Open-Meteo forecast over the catchment):", "",
+                      "| Day | Rain + snow | Water reaching the ground | Flow |", "| --- | --- | --- | --- |"]
+            lines += [f"| {p['date']} | {p['precip_mm']:.0f} mm | {p['water_in_mm']:.0f} mm | {p['cfs']:.0f} cfs |"
+                      for p in f["rain_forecast"]]
     else:
         lines.append("No flow estimate.")
     lines += [f"- {n}" for n in f["notes"]]

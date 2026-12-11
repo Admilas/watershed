@@ -30,6 +30,11 @@ DATASET_ARCSEC = {"USGS30m": 1.0, "USGS10m": 1.0 / 3.0}
 DEFAULT_DATASET = "USGS10m"
 DEFAULT_EXPAND = 0.05
 RETRY_EXPAND = 0.1
+# Retries keep growing the DEM until the catchment stops touching its edge.
+# Past COARSE_ABOVE the 10 m DEM gets too big to fetch (0.3 deg = 6480 px a
+# side), so larger boxes use the 30 m DEM; it is plenty for a basin that size.
+RETRY_LADDER = (0.1, 0.2, 0.3)
+COARSE_ABOVE = 0.1
 SNAP_ACC_THRESHOLD = 1000
 DIRMAP = (64, 128, 1, 2, 4, 8, 16, 32)
 USGS_3DEP_URL = (
@@ -37,7 +42,9 @@ USGS_3DEP_URL = (
     "3DEPElevation/ImageServer/exportImage"
 )
 METERS_PER_DEGREE = 111_320.0
-CACHE_VERSION = 1
+CACHE_VERSION = 2
+DEM_RETRIES = 3
+DEM_RETRY_DELAY_S = 3.0
 
 LogFn = Callable[[str], Awaitable[None]]
 
@@ -158,14 +165,21 @@ async def fetch_dem(
 
     params = dem_request_params(bbox, dataset)
     await log(f"Fetching {dataset} DEM ({params['size'].replace(',', 'x')} px) from USGS 3DEP...")
-    async with aiohttp.ClientSession() as session:
-        async with session.get(USGS_3DEP_URL, params=params) as response:
-            if response.status != 200:
+    # 3DEP throws the odd 500/502/503 under load; a short backoff clears it.
+    content = b""
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=180)) as session:
+        for attempt in range(DEM_RETRIES + 1):
+            async with session.get(USGS_3DEP_URL, params=params) as response:
+                if response.status == 200:
+                    content = await response.read()
+                    break
                 body = await response.text()
-                raise RuntimeError(
-                    f"USGS 3DEP returned {response.status} for {params}: {body[:500]}"
-                )
-            content = await response.read()
+                if response.status < 500 or attempt == DEM_RETRIES:
+                    raise RuntimeError(
+                        f"USGS 3DEP returned {response.status} for {params}: {body[:500]}"
+                    )
+            await log(f"USGS 3DEP returned {response.status}, retrying...")
+            await asyncio.sleep(DEM_RETRY_DELAY_S * 2 ** attempt)
     tmp = f"{path}.part"
     with open(tmp, "wb") as f:
         f.write(content)
@@ -252,8 +266,8 @@ async def delineate(
     use_cache: bool = True,
     log: LogFn = _default_log,
 ) -> CatchmentResult:
-    """Fetch a DEM and delineate the catchment for a point, with one automatic
-    retry on a larger DEM if the first result touches the edge.
+    """Fetch a DEM and delineate the catchment for a point, retrying on ever
+    larger DEMs (RETRY_LADDER) while the result touches the edge.
 
     Results are cached in <workdir>/cache keyed by the request, so repeat
     lookups of the same canyon skip the DEM download and computation.
@@ -272,9 +286,14 @@ async def delineate(
             return CatchmentResult.from_json(f.read())
 
     result = await _delineate_once(lat, lon, dataset, snap, expand_factor, workdir, name, log)
-    if result.clipped and expand_factor < RETRY_EXPAND:
-        await log(f"Clipping detected, retrying with expand_factor={RETRY_EXPAND}")
-        result = await _delineate_once(lat, lon, dataset, snap, RETRY_EXPAND, workdir, name, log)
+    for bigger in RETRY_LADDER:
+        if not result.clipped:
+            break
+        if bigger <= result.expand_factor:
+            continue
+        ds = "USGS30m" if bigger > COARSE_ABOVE else dataset
+        await log(f"Clipping detected, retrying with expand_factor={bigger} ({ds})")
+        result = await _delineate_once(lat, lon, ds, snap, bigger, workdir, name, log)
 
     tmp = f"{cache_path}.part"
     with open(tmp, "w") as f:
@@ -287,7 +306,7 @@ async def _delineate_once(
     lat, lon, dataset, snap, expand_factor, workdir, name, log
 ) -> CatchmentResult:
     bbox = BBox.around(lat, lon, expand_factor)
-    label = name or f"{lat}_{lon}_{expand_factor}"
+    label = f"{name}_{expand_factor}" if name else f"{lat}_{lon}_{expand_factor}"
     dem_path = os.path.join(workdir, f"dem_{dataset}_{label}.tif")
     await fetch_dem(bbox, dataset, dem_path, log)
 

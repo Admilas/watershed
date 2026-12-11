@@ -50,10 +50,17 @@ def stageflow(http: Http, site_id: str, gauge_id: str) -> list[Obs]:
 
 
 def nwm_reach(http: Http, site_id: str, reach_id: str) -> list[Obs]:
-    data = http.get_json(f"{API}/reaches/{reach_id}/streamflow",
-                         {"series": ",".join(NWM_SERIES)}, archive=f"nwm-{reach_id}")
+    # NWPS takes one series per request ("a,b" is rejected with a 400), and
+    # some series (medium/long range) are sometimes empty for hours.
     out: list[Obs] = []
     for series in NWM_SERIES:
+        try:
+            data = http.get_json(f"{API}/reaches/{reach_id}/streamflow", {"series": series},
+                                 archive=f"nwm-{reach_id}-{series}")
+        except HttpError as e:
+            if e.status in (400, 404):
+                continue
+            raise
         block = data.get(_camel(series)) or data.get(series) or {}
         for member, sub in _members(block):
             issued = _utc(sub["referenceTime"]) if sub.get("referenceTime") else ""
