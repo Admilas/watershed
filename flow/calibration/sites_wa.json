@@ -1,0 +1,902 @@
+[
+ {
+  "usgs_id": "12082500",
+  "name": "NISQUALLY RIVER NEAR NATIONAL, WA",
+  "lat": 46.75260766,
+  "lon": -122.0837194,
+  "area_km2": 344.469,
+  "area_sqmi": 133.0,
+  "huc8": "17110015",
+  "elev_m": 442.0
+ },
+ {
+  "usgs_id": "12083000",
+  "name": "MINERAL CREEK NEAR MINERAL, WA",
+  "lat": 46.74424068,
+  "lon": -122.144529,
+  "area_km2": 194.767,
+  "area_sqmi": 75.2,
+  "huc8": "17110015",
+  "elev_m": 399.4
+ },
+ {
+  "usgs_id": "12086500",
+  "name": "NISQUALLY RIVER AT LA GRANDE, WA",
+  "lat": 46.83927048,
+  "lon": -122.3292809,
+  "area_km2": 756.277,
+  "area_sqmi": 292.0,
+  "huc8": "17110015",
+  "elev_m": 151.5
+ },
+ {
+  "usgs_id": "12087000",
+  "name": "MASHEL RIVER NEAR LA GRANDE, WA",
+  "lat": 46.85673885,
+  "lon": -122.3025917,
+  "area_km2": 209.012,
+  "area_sqmi": 80.7,
+  "huc8": "17110015",
+  "elev_m": 189.9
+ },
+ {
+  "usgs_id": "12088000",
+  "name": "OHOP CREEK NEAR EATONVILLE, WA",
+  "lat": 46.88093699,
+  "lon": -122.2790026,
+  "area_km2": 89.355,
+  "area_sqmi": 34.5,
+  "huc8": "17110015",
+  "elev_m": 157.8
+ },
+ {
+  "usgs_id": "12092000",
+  "name": "PUYALLUP RIVER NEAR ELECTRON, WA",
+  "lat": 46.9037164,
+  "lon": -122.0351092,
+  "area_km2": 240.351,
+  "area_sqmi": 92.8,
+  "huc8": "17110014",
+  "elev_m": 498.9
+ },
+ {
+  "usgs_id": "12093500",
+  "name": "PUYALLUP RIVER NEAR ORTING, WA",
+  "lat": 47.0392396,
+  "lon": -122.2078708,
+  "area_km2": 445.478,
+  "area_sqmi": 172.0,
+  "huc8": "17110014",
+  "elev_m": 108.4
+ },
+ {
+  "usgs_id": "12094000",
+  "name": "CARBON RIVER NEAR FAIRFAX, WA",
+  "lat": 47.02788105,
+  "lon": -122.0326105,
+  "area_km2": 204.35,
+  "area_sqmi": 78.9,
+  "huc8": "17110014",
+  "elev_m": 369.9
+ },
+ {
+  "usgs_id": "12095000",
+  "name": "SOUTH PRAIRIE CREEK AT SOUTH PRAIRIE, WA",
+  "lat": 47.13954628,
+  "lon": -122.0926135,
+  "area_km2": 205.904,
+  "area_sqmi": 79.5,
+  "huc8": "17110014",
+  "elev_m": 123.0
+ },
+ {
+  "usgs_id": "12096500",
+  "name": "PUYALLUP RIVER AT ALDERTON, WA",
+  "lat": 47.18510115,
+  "lon": -122.2295625,
+  "area_km2": 1134.416,
+  "area_sqmi": 438.0,
+  "huc8": "17110014",
+  "elev_m": 1.4
+ },
+ {
+  "usgs_id": "12096505",
+  "name": "PUYALLUP RIVER AT E MAIN BRIDGE AT PUYALLUP, WA",
+  "lat": 47.196739,
+  "lon": -122.2509312,
+  "area_km2": 1147.366,
+  "area_sqmi": 443.0,
+  "huc8": "17110014",
+  "elev_m": 1.1
+ },
+ {
+  "usgs_id": "12096865",
+  "name": "HUCKLEBERRY CREEK NEAR GREENWATER, WA",
+  "lat": 47.0603864,
+  "lon": -121.6056517,
+  "area_km2": 90.909,
+  "area_sqmi": 35.1,
+  "huc8": "17110014",
+  "elev_m": 684.0
+ },
+ {
+  "usgs_id": "12097500",
+  "name": "GREENWATER RIVER AT GREENWATER, WA",
+  "lat": 47.1534409,
+  "lon": -121.6356543,
+  "area_km2": 190.364,
+  "area_sqmi": 73.5,
+  "huc8": "17110014",
+  "elev_m": 525.7
+ },
+ {
+  "usgs_id": "12097820",
+  "name": "CLEARWATER RIVER NEAR BUCKLEY, WA",
+  "lat": 47.1275,
+  "lon": -121.801389,
+  "area_km2": 88.837,
+  "area_sqmi": 34.3,
+  "huc8": "17110014",
+  "elev_m": 428.2
+ },
+ {
+  "usgs_id": "12097850",
+  "name": "WHITE RIVER BELOW CLEARWATER RIVER NR BUCKLEY, WA",
+  "lat": 47.1467703,
+  "lon": -121.8601066,
+  "area_km2": 971.246,
+  "area_sqmi": 375.0,
+  "huc8": "17110014",
+  "elev_m": 336.4
+ },
+ {
+  "usgs_id": "12099200",
+  "name": "WHITE RIVER ABOVE BOISE CREEK AT BUCKLEY, WA",
+  "lat": 47.17388889,
+  "lon": -122.0080556,
+  "area_km2": 1064.486,
+  "area_sqmi": 411.0,
+  "huc8": "17110014",
+  "elev_m": 186.4
+ },
+ {
+  "usgs_id": "12099600",
+  "name": "BOISE CREEK AT BUCKLEY, WA",
+  "lat": 47.175935,
+  "lon": -122.0184452,
+  "area_km2": 39.886,
+  "area_sqmi": 15.4,
+  "huc8": "17110014",
+  "elev_m": 192.9
+ },
+ {
+  "usgs_id": "12100490",
+  "name": "WHITE RIVER AT R STREET NEAR AUBURN, WA",
+  "lat": 47.27479497,
+  "lon": -122.207876,
+  "area_km2": 1227.655,
+  "area_sqmi": 474.0,
+  "huc8": "17110014",
+  "elev_m": 1.1
+ },
+ {
+  "usgs_id": "12101470",
+  "name": "PUYALLUP RIVER AT 5TH ST BRIDGE AT PUYALLUP, WA",
+  "lat": 47.19871179,
+  "lon": -122.287342,
+  "area_km2": 2442.361,
+  "area_sqmi": 943.0,
+  "huc8": "17110014",
+  "elev_m": null
+ },
+ {
+  "usgs_id": "12101500",
+  "name": "PUYALLUP RIVER AT PUYALLUP, WA",
+  "lat": 47.20843358,
+  "lon": -122.3270652,
+  "area_km2": 2455.311,
+  "area_sqmi": 948.0,
+  "huc8": "17110014",
+  "elev_m": 1.1
+ },
+ {
+  "usgs_id": "12102075",
+  "name": "CLARKS CREEK AT TACOMA ROAD NEAR PUYALLUP, WA",
+  "lat": 47.1975714,
+  "lon": -122.3373227,
+  "area_km2": 33.67,
+  "area_sqmi": 13.0,
+  "huc8": "17110014",
+  "elev_m": null
+ },
+ {
+  "usgs_id": "12102078",
+  "name": "CLARKS CREEK AT STEWART AVENUE NEAR PUYALLUP, WA",
+  "lat": 47.2009047,
+  "lon": -122.3417673,
+  "area_km2": 38.591,
+  "area_sqmi": 14.9,
+  "huc8": "17110014",
+  "elev_m": 0.0
+ },
+ {
+  "usgs_id": "12108500",
+  "name": "NEWAUKUM CREEK NEAR BLACK DIAMOND, WA",
+  "lat": 47.2756564,
+  "lon": -122.059559,
+  "area_km2": 70.966,
+  "area_sqmi": 27.4,
+  "huc8": "17110013",
+  "elev_m": 94.5
+ },
+ {
+  "usgs_id": "12112600",
+  "name": "BIG SOOS CREEK ABOVE HATCHERY NEAR AUBURN, WA",
+  "lat": 47.31232289,
+  "lon": -122.165396,
+  "area_km2": 172.752,
+  "area_sqmi": 66.7,
+  "huc8": "17110013",
+  "elev_m": 24.4
+ },
+ {
+  "usgs_id": "12113000",
+  "name": "GREEN RIVER NEAR AUBURN, WA",
+  "lat": 47.3123228,
+  "lon": -122.2040082,
+  "area_km2": 1033.406,
+  "area_sqmi": 399.0,
+  "huc8": "17110013",
+  "elev_m": null
+ },
+ {
+  "usgs_id": "12113344",
+  "name": "GREEN RIVER AT 200TH STREET AT KENT, WA",
+  "lat": 47.4228775,
+  "lon": -122.2653999,
+  "area_km2": 1168.085,
+  "area_sqmi": 451.0,
+  "huc8": "17110013",
+  "elev_m": 0.0
+ },
+ {
+  "usgs_id": "12113346",
+  "name": "SPRINGBROOK CREEK AT ORILLIA, WA",
+  "lat": 47.43121109,
+  "lon": -122.2276213,
+  "area_km2": 21.86,
+  "area_sqmi": 8.44,
+  "huc8": "17110013",
+  "elev_m": 0.0
+ },
+ {
+  "usgs_id": "12113347",
+  "name": "MILL CREEK AT EARTHWORKS PARK AT KENT, WA",
+  "lat": 47.38315577,
+  "lon": -122.2248429,
+  "area_km2": 6.449,
+  "area_sqmi": 2.49,
+  "huc8": "17110013",
+  "elev_m": null
+ },
+ {
+  "usgs_id": "12113349",
+  "name": "MILL CREEK NEAR MOUTH AT ORILLIA, WA",
+  "lat": 47.43009988,
+  "lon": -122.2431772,
+  "area_km2": 14.582,
+  "area_sqmi": 5.63,
+  "huc8": "17110013",
+  "elev_m": 0.0
+ },
+ {
+  "usgs_id": "12114500",
+  "name": "CEDAR RIVER BELOW BEAR CREEK NEAR CEDAR FALLS, WA",
+  "lat": 47.34202406,
+  "lon": -121.5489688,
+  "area_km2": 65.786,
+  "area_sqmi": 25.4,
+  "huc8": "17110012",
+  "elev_m": 573.9
+ },
+ {
+  "usgs_id": "12115000",
+  "name": "CEDAR RIVER NEAR CEDAR FALLS, WA",
+  "lat": 47.3701073,
+  "lon": -121.6251009,
+  "area_km2": 105.413,
+  "area_sqmi": 40.7,
+  "huc8": "17110012",
+  "elev_m": 478.5
+ },
+ {
+  "usgs_id": "12115500",
+  "name": "REX RIVER NEAR CEDAR FALLS, WA",
+  "lat": 47.35063398,
+  "lon": -121.6631392,
+  "area_km2": 34.706,
+  "area_sqmi": 13.4,
+  "huc8": "17110012",
+  "elev_m": 526.6
+ },
+ {
+  "usgs_id": "12115700",
+  "name": "BOULDER CREEK NEAR CEDAR FALLS, WA",
+  "lat": 47.36621625,
+  "lon": -121.6928821,
+  "area_km2": 12.018,
+  "area_sqmi": 4.64,
+  "huc8": "17110012",
+  "elev_m": 506.7
+ },
+ {
+  "usgs_id": "12116100",
+  "name": "CANYON CREEK NEAR CEDAR FALLS, WA",
+  "lat": 47.4195473,
+  "lon": -121.7664977,
+  "area_km2": 0.492,
+  "area_sqmi": 0.19,
+  "huc8": "17110012",
+  "elev_m": 383.0
+ },
+ {
+  "usgs_id": "12117000",
+  "name": "TAYLOR CREEK NEAR SELLECK, WA",
+  "lat": 47.38646539,
+  "lon": -121.846201,
+  "area_km2": 44.548,
+  "area_sqmi": 17.2,
+  "huc8": "17110012",
+  "elev_m": 287.5
+ },
+ {
+  "usgs_id": "12118400",
+  "name": "ROCK CREEK AT HIGHWAY 516 NEAR RAVENSDALE, WA",
+  "lat": 47.36232337,
+  "lon": -122.0109484,
+  "area_km2": 29.008,
+  "area_sqmi": 11.2,
+  "huc8": "17110012",
+  "elev_m": 170.5
+ },
+ {
+  "usgs_id": "12118500",
+  "name": "ROCK CREEK NEAR MAPLE VALLEY, WA",
+  "lat": 47.3797969,
+  "lon": -122.0173172,
+  "area_km2": 32.634,
+  "area_sqmi": 12.6,
+  "huc8": "17110012",
+  "elev_m": 121.9
+ },
+ {
+  "usgs_id": "12119000",
+  "name": "CEDAR RIVER AT RENTON, WA",
+  "lat": 47.4825999,
+  "lon": -122.2034547,
+  "area_km2": 476.558,
+  "area_sqmi": 184.0,
+  "huc8": "17110012",
+  "elev_m": 5.7
+ },
+ {
+  "usgs_id": "12120000",
+  "name": "MERCER CREEK NEAR BELLEVUE, WA",
+  "lat": 47.60287716,
+  "lon": -122.180956,
+  "area_km2": 31.08,
+  "area_sqmi": 12.0,
+  "huc8": "17110012",
+  "elev_m": 4.9
+ },
+ {
+  "usgs_id": "12120600",
+  "name": "ISSAQUAH CREEK NEAR HOBART, WA",
+  "lat": 47.457297,
+  "lon": -122.0050964,
+  "area_km2": 45.584,
+  "area_sqmi": 17.6,
+  "huc8": "17110012",
+  "elev_m": 99.6
+ },
+ {
+  "usgs_id": "12121600",
+  "name": "ISSAQUAH CREEK NEAR MOUTH NEAR ISSAQUAH, WA",
+  "lat": 47.55229658,
+  "lon": -122.0478776,
+  "area_km2": 146.593,
+  "area_sqmi": 56.6,
+  "huc8": "17110012",
+  "elev_m": 13.1
+ },
+ {
+  "usgs_id": "12131500",
+  "name": "SOUTH FORK SKYKOMISH RIVER AT SKYKOMISH, WA",
+  "lat": 47.71104167,
+  "lon": -121.3607333,
+  "area_km2": 629.368,
+  "area_sqmi": 243.0,
+  "huc8": "17110009",
+  "elev_m": 274.3
+ },
+ {
+  "usgs_id": "12134500",
+  "name": "SKYKOMISH RIVER NEAR GOLD BAR, WA",
+  "lat": 47.83732546,
+  "lon": -121.6667809,
+  "area_km2": 1385.645,
+  "area_sqmi": 535.0,
+  "huc8": "17110009",
+  "elev_m": 64.9
+ },
+ {
+  "usgs_id": "12135000",
+  "name": "WALLACE RIVER AT GOLD BAR, WA",
+  "lat": 47.863967,
+  "lon": -121.682597,
+  "area_km2": 49.21,
+  "area_sqmi": 19.0,
+  "huc8": "17110009",
+  "elev_m": 62.5
+ },
+ {
+  "usgs_id": "12137290",
+  "name": "SOUTH FORK SULTAN RIVER NEAR SULTAN, WA",
+  "lat": 47.94732637,
+  "lon": -121.6267826,
+  "area_km2": 30.044,
+  "area_sqmi": 11.6,
+  "huc8": "17110009",
+  "elev_m": 443.3
+ },
+ {
+  "usgs_id": "12141300",
+  "name": "MIDDLE FORK SNOQUALMIE RIVER NEAR TANNER, WA",
+  "lat": 47.48591189,
+  "lon": -121.647864,
+  "area_km2": 398.858,
+  "area_sqmi": 154.0,
+  "huc8": "17110010",
+  "elev_m": 239.1
+ },
+ {
+  "usgs_id": "12142000",
+  "name": "NF SNOQUALMIE RIVER NEAR SNOQUALMIE FALLS, WA",
+  "lat": 47.61482536,
+  "lon": -121.7134437,
+  "area_km2": 165.759,
+  "area_sqmi": 64.0,
+  "huc8": "17110010",
+  "elev_m": 345.9
+ },
+ {
+  "usgs_id": "12143400",
+  "name": "SF SNOQUALMIE RIVER AB ALICE CREEK NEAR GARCIA, WA",
+  "lat": 47.4151086,
+  "lon": -121.5873213,
+  "area_km2": 107.744,
+  "area_sqmi": 41.6,
+  "huc8": "17110010",
+  "elev_m": 439.4
+ },
+ {
+  "usgs_id": "12143600",
+  "name": "SF SNOQUALMIE RIVER AT EDGEWICK, WA",
+  "lat": 47.45260396,
+  "lon": -121.7178847,
+  "area_km2": 170.68,
+  "area_sqmi": 65.9,
+  "huc8": "17110010",
+  "elev_m": 175.0
+ },
+ {
+  "usgs_id": "12143700",
+  "name": "BOXLEY CREEK NEAR CEDAR FALLS, WA",
+  "lat": 47.43257747,
+  "lon": -121.7523104,
+  "area_km2": 4.066,
+  "area_sqmi": 1.57,
+  "huc8": "17110010",
+  "elev_m": 318.5
+ },
+ {
+  "usgs_id": "12143900",
+  "name": "BOXLEY CREEK NEAR EDGEWICK, WA",
+  "lat": 47.44871459,
+  "lon": -121.7317744,
+  "area_km2": 9.428,
+  "area_sqmi": 3.64,
+  "huc8": "17110010",
+  "elev_m": 198.1
+ },
+ {
+  "usgs_id": "12144000",
+  "name": "SF SNOQUALMIE RIVER AT NORTH BEND, WA",
+  "lat": 47.49288017,
+  "lon": -121.7901109,
+  "area_km2": 211.602,
+  "area_sqmi": 81.7,
+  "huc8": "17110010",
+  "elev_m": 129.9
+ },
+ {
+  "usgs_id": "12144500",
+  "name": "SNOQUALMIE RIVER NEAR SNOQUALMIE, WA",
+  "lat": 47.5450765,
+  "lon": -121.8423157,
+  "area_km2": 971.246,
+  "area_sqmi": 375.0,
+  "huc8": "17110010",
+  "elev_m": 33.2
+ },
+ {
+  "usgs_id": "12145500",
+  "name": "RAGING RIVER NEAR FALL CITY, WA",
+  "lat": 47.53982388,
+  "lon": -121.9090047,
+  "area_km2": 79.254,
+  "area_sqmi": 30.6,
+  "huc8": "17110010",
+  "elev_m": 72.5
+ },
+ {
+  "usgs_id": "12147470",
+  "name": "NF TOLT RIVER ABOVE YELLOW CREEK NR CARNATION, WA",
+  "lat": 47.7197222,
+  "lon": -121.7431972,
+  "area_km2": 86.247,
+  "area_sqmi": 33.3,
+  "huc8": "17110010",
+  "elev_m": 339.3
+ },
+ {
+  "usgs_id": "12147600",
+  "name": "SOUTH FORK TOLT RIVER NEAR INDEX, WA",
+  "lat": 47.7067714,
+  "lon": -121.6001069,
+  "area_km2": 13.831,
+  "area_sqmi": 5.34,
+  "huc8": "17110010",
+  "elev_m": 560.5
+ },
+ {
+  "usgs_id": "12149000",
+  "name": "SNOQUALMIE RIVER NEAR CARNATION, WA",
+  "lat": 47.66593399,
+  "lon": -121.9253969,
+  "area_km2": 1561.764,
+  "area_sqmi": 603.0,
+  "huc8": "17110010",
+  "elev_m": 0.6
+ },
+ {
+  "usgs_id": "12155300",
+  "name": "PILCHUCK RIVER NEAR SNOHOMISH, WA",
+  "lat": 47.9348201,
+  "lon": -122.0731848,
+  "area_km2": 328.929,
+  "area_sqmi": 127.0,
+  "huc8": "17110011",
+  "elev_m": 9.1
+ },
+ {
+  "usgs_id": "12157250",
+  "name": "MISSION CREEK NEAR TULALIP, WA",
+  "lat": 48.0584056,
+  "lon": -122.2673406,
+  "area_km2": 20.513,
+  "area_sqmi": 7.92,
+  "huc8": "17110019",
+  "elev_m": -6.1
+ },
+ {
+  "usgs_id": "12158010",
+  "name": "WEST FORK TULALIP CREEK NEAR TULALIP, WA",
+  "lat": 48.0992387,
+  "lon": -122.2909534,
+  "area_km2": 24.45,
+  "area_sqmi": 9.44,
+  "huc8": "17110019",
+  "elev_m": 37.0
+ },
+ {
+  "usgs_id": "12158032",
+  "name": "EAST FORK TULALIP CREEK NEAR MOUTH NR TULALIP, WA",
+  "lat": 48.0947944,
+  "lon": -122.2781751,
+  "area_km2": 4.299,
+  "area_sqmi": 1.66,
+  "huc8": "17110019",
+  "elev_m": 43.4
+ },
+ {
+  "usgs_id": "12158040",
+  "name": "TULALIP CREEK NEAR TULALIP, WA",
+  "lat": 48.06840539,
+  "lon": -122.287897,
+  "area_km2": 39.886,
+  "area_sqmi": 15.4,
+  "huc8": "17110019",
+  "elev_m": -16.1
+ },
+ {
+  "usgs_id": "12166185",
+  "name": "NF STILLAGUAMISH R AT C-POST BRIDGE NEAR OSO, WA",
+  "lat": 48.2835861,
+  "lon": -121.8305222,
+  "area_km2": 372.959,
+  "area_sqmi": 144.0,
+  "huc8": "17110008",
+  "elev_m": 0.0
+ },
+ {
+  "usgs_id": "12167000",
+  "name": "NF STILLAGUAMISH RIVER NEAR ARLINGTON, WA",
+  "lat": 48.2614637,
+  "lon": -122.0476165,
+  "area_km2": 678.577,
+  "area_sqmi": 262.0,
+  "huc8": "17110008",
+  "elev_m": 28.4
+ },
+ {
+  "usgs_id": "12172000",
+  "name": "BIG BEAVER CREEK NEAR NEWHALEM, WA",
+  "lat": 48.7775862,
+  "lon": -121.073432,
+  "area_km2": 163.687,
+  "area_sqmi": 63.2,
+  "huc8": "17110005",
+  "elev_m": 490.8
+ },
+ {
+  "usgs_id": "12173500",
+  "name": "RUBY CREEK BELOW PANTHER CREEK NEAR NEWHALEM, WA",
+  "lat": 48.7081426,
+  "lon": -120.9773162,
+  "area_km2": 533.538,
+  "area_sqmi": 206.0,
+  "huc8": "17110005",
+  "elev_m": 502.0
+ },
+ {
+  "usgs_id": "12175500",
+  "name": "THUNDER CREEK NEAR NEWHALEM, WA",
+  "lat": 48.6726287,
+  "lon": -121.0728964,
+  "area_km2": 271.949,
+  "area_sqmi": 105.0,
+  "huc8": "17110005",
+  "elev_m": 371.9
+ },
+ {
+  "usgs_id": "12178000",
+  "name": "SKAGIT RIVER AT NEWHALEM, WA",
+  "lat": 48.67179229,
+  "lon": -121.2462348,
+  "area_km2": 3043.238,
+  "area_sqmi": 1175.0,
+  "huc8": "17110005",
+  "elev_m": 123.8
+ },
+ {
+  "usgs_id": "12178100",
+  "name": "NEWHALEM CREEK NEAR NEWHALEM, WA",
+  "lat": 48.66012536,
+  "lon": -121.2476233,
+  "area_km2": 69.671,
+  "area_sqmi": 26.9,
+  "huc8": "17110005",
+  "elev_m": 304.8
+ },
+ {
+  "usgs_id": "12179000",
+  "name": "SKAGIT RIVER ABOVE ALMA CREEK NEAR MARBLEMOUNT, WA",
+  "lat": 48.60734468,
+  "lon": -121.3615155,
+  "area_km2": 3299.647,
+  "area_sqmi": 1274.0,
+  "huc8": "17110005",
+  "elev_m": 110.6
+ },
+ {
+  "usgs_id": "12179900",
+  "name": "BACON CREEK BELOW OAKES CREEK NEAR MARBLEMOUNT, WA",
+  "lat": 48.6045268,
+  "lon": -121.3995491,
+  "area_km2": 128.723,
+  "area_sqmi": 49.7,
+  "huc8": "17110005",
+  "elev_m": 124.8
+ },
+ {
+  "usgs_id": "12180500",
+  "name": "DIOBSUD CREEK NEAR MARBLEMOUNT, WA",
+  "lat": 48.5609154,
+  "lon": -121.417882,
+  "area_km2": 65.786,
+  "area_sqmi": 25.4,
+  "huc8": "17110005",
+  "elev_m": 106.7
+ },
+ {
+  "usgs_id": "12181000",
+  "name": "SKAGIT RIVER AT MARBLEMOUNT, WA",
+  "lat": 48.5337306,
+  "lon": -121.4298499,
+  "area_km2": 3576.776,
+  "area_sqmi": 1381.0,
+  "huc8": "17110005",
+  "elev_m": 94.1
+ },
+ {
+  "usgs_id": "12182500",
+  "name": "CASCADE RIVER AT MARBLEMOUNT, WA",
+  "lat": 48.5262307,
+  "lon": -121.4154046,
+  "area_km2": 445.478,
+  "area_sqmi": 172.0,
+  "huc8": "17110005",
+  "elev_m": 94.7
+ },
+ {
+  "usgs_id": "12186000",
+  "name": "SAUK RIVER AB WHITE CHUCK RIVER NR  DARRINGTON, WA",
+  "lat": 48.16869195,
+  "lon": -121.470652,
+  "area_km2": 393.678,
+  "area_sqmi": 152.0,
+  "huc8": "17110006",
+  "elev_m": 282.1
+ },
+ {
+  "usgs_id": "12189500",
+  "name": "SAUK RIVER NEAR SAUK, WA",
+  "lat": 48.42455859,
+  "lon": -121.5684634,
+  "area_km2": 1849.253,
+  "area_sqmi": 714.0,
+  "huc8": "17110006",
+  "elev_m": 81.1
+ },
+ {
+  "usgs_id": "12190400",
+  "name": "BAKER RIVER AB BLUM CREEK NEAR CONCRETE, WA",
+  "lat": 48.75397,
+  "lon": -121.5470573,
+  "area_km2": 195.285,
+  "area_sqmi": 75.4,
+  "huc8": "17110005",
+  "elev_m": 238.4
+ },
+ {
+  "usgs_id": "12193400",
+  "name": "BAKER RIVER AT HENRY THOMPSON BR AT CONCRETE, WA",
+  "lat": 48.54039255,
+  "lon": -121.7434734,
+  "area_km2": 769.227,
+  "area_sqmi": 297.0,
+  "huc8": "17110005",
+  "elev_m": 53.1
+ },
+ {
+  "usgs_id": "12201500",
+  "name": "SAMISH RIVER NEAR BURLINGTON, WA",
+  "lat": 48.54594127,
+  "lon": -122.3382169,
+  "area_km2": 227.401,
+  "area_sqmi": 87.8,
+  "huc8": "17110002",
+  "elev_m": 11.2
+ },
+ {
+  "usgs_id": "12201950",
+  "name": "ANDERSON CREEK NEAR BELLINGHAM, WA",
+  "lat": 48.6737223,
+  "lon": -122.2673823,
+  "area_km2": 10.697,
+  "area_sqmi": 4.13,
+  "huc8": "17110004",
+  "elev_m": 95.0
+ },
+ {
+  "usgs_id": "12201960",
+  "name": "BRANNIAN CREEK AT S BAY DR NR WICKERSHAM, WA",
+  "lat": 48.66899978,
+  "lon": -122.2801605,
+  "area_km2": 8.702,
+  "area_sqmi": 3.36,
+  "huc8": "17110004",
+  "elev_m": 100.6
+ },
+ {
+  "usgs_id": "12205000",
+  "name": "NF NOOKSACK RIVER BL CASCADE CREEK NR GLACIER, WA",
+  "lat": 48.90595739,
+  "lon": -121.8443104,
+  "area_km2": 271.949,
+  "area_sqmi": 105.0,
+  "huc8": "17110004",
+  "elev_m": 381.3
+ },
+ {
+  "usgs_id": "12208000",
+  "name": "MF NOOKSACK RIVER NEAR DEMING, WA",
+  "lat": 48.7792828,
+  "lon": -122.1065434,
+  "area_km2": 189.846,
+  "area_sqmi": 73.3,
+  "huc8": "17110004",
+  "elev_m": 176.8
+ },
+ {
+  "usgs_id": "12210000",
+  "name": "SF NOOKSACK RIVER AT SAXON BRIDGE, WA",
+  "lat": 48.6775743,
+  "lon": -122.1665191,
+  "area_km2": 334.109,
+  "area_sqmi": 129.0,
+  "huc8": "17110004",
+  "elev_m": 106.6
+ },
+ {
+  "usgs_id": "12210700",
+  "name": "NOOKSACK RIVER AT NORTH CEDARVILLE, WA",
+  "lat": 48.84174,
+  "lon": -122.2943049,
+  "area_km2": 1525.504,
+  "area_sqmi": 589.0,
+  "huc8": "17110004",
+  "elev_m": 1.3
+ },
+ {
+  "usgs_id": "12210900",
+  "name": "ANDERSON CREEK AT SMITH ROAD NEAR GOSHEN, WA",
+  "lat": 48.8325728,
+  "lon": -122.3390283,
+  "area_km2": 23.206,
+  "area_sqmi": 8.96,
+  "huc8": "17110004",
+  "elev_m": 60.6
+ },
+ {
+  "usgs_id": "12211200",
+  "name": "NOOKSACK RIVER AT EVERSON, WA",
+  "lat": 48.91789467,
+  "lon": -122.3479369,
+  "area_km2": 1626.514,
+  "area_sqmi": 628.0,
+  "huc8": "17110004",
+  "elev_m": null
+ },
+ {
+  "usgs_id": "12214500",
+  "name": "SUMAS RIVER NEAR SUMAS, WA",
+  "lat": 48.9748433,
+  "lon": -122.2512642,
+  "area_km2": 80.29,
+  "area_sqmi": 31.0,
+  "huc8": "17110001",
+  "elev_m": 12.5
+ },
+ {
+  "usgs_id": "12488500",
+  "name": "AMERICAN RIVER NEAR NILE, WA",
+  "lat": 46.97761606,
+  "lon": -121.168696,
+  "area_km2": 204.35,
+  "area_sqmi": 78.9,
+  "huc8": "17030002",
+  "elev_m": 823.0
+ },
+ {
+  "usgs_id": "14226500",
+  "name": "COWLITZ RIVER AT PACKWOOD, WA",
+  "lat": 46.61285685,
+  "lon": -121.6792344,
+  "area_km2": 743.327,
+  "area_sqmi": 287.0,
+  "huc8": "17080004",
+  "elev_m": 320.5
+ }
+]

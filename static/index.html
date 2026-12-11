@@ -91,9 +91,9 @@
                         <input type="range" id="gauge_radius_km" name="gauge_radius_km" min="5" max="100" step="5" value="25">
                         <div class="help-text">How far to look for USGS stream gauges to scale flow from</div>
 
-                        <label for="flow_exponent">Scaling exponent <span id="flow_exponent_value">0.85</span></label>
-                        <input type="range" id="flow_exponent" name="flow_exponent" min="0.5" max="1.2" step="0.05" value="0.85">
-                        <div class="help-text">Canyon flow = gauge flow × (canyon area ÷ gauge area)<sup>exponent</sup>. 1.0 is a straight area ratio</div>
+                        <label for="flow_exponent">Scaling exponent <span id="flow_exponent_value">1.2</span></label>
+                        <input type="range" id="flow_exponent" name="flow_exponent" min="0.5" max="1.2" step="0.05" value="1.2">
+                        <div class="help-text">Canyon flow = gauge flow × (canyon area ÷ gauge area)<sup>exponent</sup>. 1.0 is a straight area ratio; 1.2 is tuned on WA gauges</div>
 
                         <label for="flow_days">History</label>
                         <select name="flow_days" id="flow_days">
