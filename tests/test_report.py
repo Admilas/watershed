@@ -105,6 +105,7 @@ def test_markdown_renders(store):
 def test_report_for_point_end_to_end(tmp_path, monkeypatch):
     http = FakeHttp(full_routes())
     monkeypatch.setattr(ingest, "Http", lambda raw_dir=None: http)
+    monkeypatch.setattr(report, "_now", lambda: NOW)  # fixtures are dated 2026-12-08
 
     class FakeCatchment:
         from shapely.geometry import box
@@ -115,7 +116,7 @@ def test_report_for_point_end_to_end(tmp_path, monkeypatch):
                     "lat": 47.5175, "lon": -121.4553}
 
     rep = ingest.report_for_point(47.5175, -121.4553, name="Dingford Creek", catchment_result=FakeCatchment(),
-                                  db=str(tmp_path / "f.db"), raw_dir=None)
+                                  db=str(tmp_path / "f.db"), raw_dir=None, snow_cover=False)
     assert all(v["ok"] for v in rep["sources"].values()), rep["sources"]
     f = rep["flow"]
     assert f["donors"][0]["usgs_id"] == "12141300"
@@ -124,6 +125,25 @@ def test_report_for_point_end_to_end(tmp_path, monkeypatch):
     assert rep["conditions"]["ropewiki"]["title"] == "Dingford Creek"
     assert any("Flood Watch" in fl["text"] for fl in rep["conditions"]["flags"])
     assert rep["canyon"]["lat"] == 47.5175  # user's point kept
+
+
+def test_add_snow_cover_into_condition_report(monkeypatch):
+    import snowcover
+    sc = snowcover.SnowCover(date="2026-07-20", snow_fraction=0.2, clear_fraction=1.0, snow_area_km2=0.4,
+                             area_km2=2.0, observed_from="2026-07-18", observed_to="2026-07-18",
+                             scenes=[], bands=[], snowline_m=1600.0)
+    monkeypatch.setattr(snowcover, "snow_cover", lambda poly, **kw: sc)
+    rep = {"conditions": {"flags": []}, "sources": {}}
+    ingest.add_snow_cover(rep, None, "/tmp", "pt:1,2")
+    assert rep["conditions"]["snow_cover"]["snow_fraction"] == 0.2 and rep["sources"]["sentinel2"]["ok"]
+    assert "above about 1600 m" in rep["conditions"]["flags"][0]["text"]
+
+    def boom(poly, **kw):
+        raise RuntimeError("planetary computer down")
+    monkeypatch.setattr(snowcover, "snow_cover", boom)
+    rep = {"conditions": {"flags": []}, "sources": {}}
+    ingest.add_snow_cover(rep, None, "/tmp", "pt:1,2")
+    assert not rep["sources"]["sentinel2"]["ok"] and "snow_cover" not in rep["conditions"]
 
 
 def test_ropewiki_nearest_page_used_when_name_is_not_a_page():
