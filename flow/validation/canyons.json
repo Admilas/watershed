@@ -1,0 +1,22 @@
+{
+ "_note": "Canyons with pasted RopeWiki trip reports (reports/*.txt). lat/lon is the point Adam gave; catchment is the 3DEP delineation at that point (python catchment.py, 2026-12-11). reference_gauge is the gauge reporters quote, if any. Copy a new canyon's trip reports from its RopeWiki page into reports/<id>.txt and add an entry here.",
+ "canyons": [
+  {"id": "ashton", "name": "Ashton Creek (Snow Gulch)", "ropewiki_title": "Ashton Creek", "country": "US",
+   "lat": 48.235629, "lon": -121.689797, "reports": "reports/ashton.txt",
+   "catchment": {"area_km2": 2.042, "elev_min_m": 330, "elev_mean_m": 1177, "elev_max_m": 1978},
+   "reference_gauge": null},
+  {"id": "dingford", "name": "Dingford Creek", "ropewiki_title": "Dingford Creek", "country": "US",
+   "lat": 47.516695, "lon": -121.451699, "reports": "reports/dingford.txt",
+   "catchment": {"area_km2": 28.063, "elev_min_m": 432, "elev_mean_m": 1220, "elev_max_m": 2034},
+   "reference_gauge": {"id": "12141300", "name": "Middle Fork Snoqualmie River near Tanner"}},
+  {"id": "britannia", "name": "Britannia Creek", "ropewiki_title": "Britannia Creek", "country": "CA",
+   "lat": 49.626804, "lon": -123.196959, "reports": "reports/britannia.txt",
+   "catchment": {"area_km2": 28.208, "elev_min_m": 70, "elev_mean_m": 1046, "elev_max_m": 1996},
+   "reference_gauge": null},
+  {"id": "high-falls", "name": "High Falls Creek", "ropewiki_title": "High Falls Creek", "country": "CA",
+   "lat": 49.93848, "lon": -123.301037, "reports": "reports/high-falls.txt",
+   "catchment": {"area_km2": 28.996, "elev_min_m": 52, "elev_mean_m": 1227, "elev_max_m": 2107},
+   "reference_gauge": null,
+   "notes": "Several reporters say the flow is mod-high only at R2 and moderate elsewhere."}
+ ]
+}
