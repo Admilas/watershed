@@ -105,6 +105,8 @@ def test_markdown_renders(store):
 def test_report_for_point_end_to_end(tmp_path, monkeypatch):
     http = FakeHttp(full_routes())
     monkeypatch.setattr(ingest, "Http", lambda raw_dir=None: http)
+    # The canned responses are dated 2026-12-08; report as of then, not today.
+    monkeypatch.setattr(report, "_now", lambda: dt.datetime(2026, 12, 8, 19, tzinfo=dt.timezone.utc))
 
     class FakeCatchment:
         from shapely.geometry import box
