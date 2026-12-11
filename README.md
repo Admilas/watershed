@@ -114,7 +114,9 @@ python -m flow.calibrate rain       # test rain terms in the gauge scaling (need
 
 ```bash
 python -m flow.weather_history      # basins (USGS NLDI) + daily basin weather (Open-Meteo archive); ~20 min, resumable
-python -m flow.rainmodel            # fit the forecast model; writes flow/calibration/rainmodel.json
+python -m flow.elevbands fetch      # elevation bands for each basin from the 3DEP DEM
+python -m flow.rainmodel train      # fit the forecast model; writes flow/calibration/rainmodel.json
+python -m flow.rainmodel compare    # backtest snow settings (bands vs one temperature, melt rates) side by side
 ```
 
 The weather fetch stays under Open-Meteo's free hourly limit and caches raw responses in `data/openmeteo_archive/`, so an interrupted run picks up where it stopped.
@@ -165,6 +167,7 @@ journalctl --user -u watershed -f    # logs
 | `flow/report.py` | Builds the flow and condition reports from stored data |
 | `flow/calibrate.py` | Backtests and tunes the gauge-transfer model |
 | `flow/weather_history.py`, `flow/rainmodel.py` | Basin weather history and the rain-driven forecast |
+| `flow/elevbands.py` | Elevation bands for rain vs snow and per-band snowpack |
 | `flow/calibration/` | Cached training data, tuned `params.json`, `rainmodel.json`, and the write-ups `REPORT.md` and `RAINFALL.md` |
 | `tests/` | pytest suite (offline) |
 
@@ -228,27 +231,29 @@ The report shows that predicted error (never below ±10%) and labels it high (�
 
 ## Rain-driven forecast
 
-`flow/rainmodel.py` predicts tomorrow's flow from today's flow and the water reaching the ground (rain plus snowmelt) over the basin, then rolls forward day by day.
+`flow/rainmodel.py` predicts tomorrow's flow from today's flow and the rain and snowmelt reaching the ground over the basin, then rolls forward day by day.
 
 - **Training weather**: daily precipitation and mean temperature from the Open-Meteo ERA5 / ERA5-Land archive, averaged over 1–3 points inside each gauge's NLDI basin, 2021-10-01 to 2026-09-30.
-- **Rain vs snow**: split at 0.5 °C, with a degree-day snowpack melting 3 mm per °C per day.
-- **Fit**: day-to-day change in log flow from the square root of water input on the next, current and previous day, plus how wet the creek already is; fitted by least absolute deviations (plain least squares chased the biggest storms and lost to "no change").
+- **Rain vs snow by elevation**: each catchment is cut into 10 equal-area elevation bands from the USGS 3DEP DEM. The Open-Meteo temperature, which applies at the catchment's mean elevation, is shifted to each band at 6.5 °C/km. Precipitation is snow below 0.5 °C, and each band keeps its own degree-day snowpack (1 mm/°C/day melt). This replaced a single basin-wide temperature, which called a whole basin rain or snow.
+- **Fit**: day-to-day change in log flow from the square root of rain on the next, current and previous day, snowmelt on the next and current day (separate terms, since melt arrives slowly and steadily), and how wet the creek already is; fitted by least absolute deviations (plain least squares chased the biggest storms and lost to "no change").
 - **In the report**: today's gauge-transfer estimate is run through the Open-Meteo forecast over the canyon's catchment, starting from Open-Meteo snow depth.
 
-Leave-one-creek-out scores on 17 creeks, using the weather that actually happened (so weather-forecast error is not included):
+Leave-one-creek-out scores on 17 creeks, using the weather that actually happened (so weather-forecast error is not included). "Rainy" is at least 10 mm over the days forecast; "near freezing" is rainy windows with daily mean temperature between −3 and 3 °C:
 
-| Days ahead | Model | "No change" | Model, rainy days (≥10 mm) | "No change", rainy days |
-| --- | --- | --- | --- | --- |
-| 1 | ±8% | ±9% | ±20% | ±22% |
-| 3 | ±19% | ±24% | ±33% | ±37% |
-| 5 | ±26% | ±33% | ±38% | ±43% |
+| Days ahead | Model | "No change" | Model, rainy | "No change", rainy | Model, near freezing | "No change", near freezing |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | ±8% | ±9% | ±20% | ±25% | ±16% | ±18% |
+| 3 | ±19% | ±24% | ±30% | ±36% | ±29% | ±35% |
+| 5 | ±26% | ±33% | ±35% | ±43% | ±38% | ±49% |
 
-Adding rain terms to the gauge scaling itself (storm ratio, annual-precipitation ratio) helped in-sample but not on held-out creeks, so it isn't used. Details in [`flow/calibration/RAINFALL.md`](flow/calibration/RAINFALL.md).
+Elevation bands improved the 3-day error on near-freezing storms from ±32% to ±29%, and on rainy windows from ±32% to ±30%; on ordinary days the change is within noise. `python -m flow.rainmodel compare` reruns the comparison.
+
+Adding rain terms to the gauge scaling itself (storm ratio, annual-precipitation ratio) helped in-sample but not on held-out creeks, so it isn't used. Details, including the elevation-band backtest (section 3), in [`flow/calibration/RAINFALL.md`](flow/calibration/RAINFALL.md).
 
 ## Known limits
 
 - **RopeWiki blocks cloud servers.** It serves a Cloudflare challenge to datacenter IPs, so name search and RopeWiki flow notes only work when the app runs from a home connection. Everything else works from the cloud.
-- **One temperature for the whole basin.** Rain vs snow uses the catchment-mean temperature, so a basin is treated as all rain or all snow. Mountain basins with a snow line partway up are wrong in both directions. Elevation-band rain/snow is in progress and can be added here when it lands.
+- **Starting snowpack is rough.** The forecast's starting snow comes from Open-Meteo snow depth and is put on every elevation band equally, which overstates snow in the lowest bands. The melt rate (1 mm/°C/day) is only loosely set: the best value differed between halves of the backtest.
 - **Tiny creeks are far off.** With no gauge of similar size nearby, scaling from a much bigger gauge misses badly (Canyon Creek near Cedar Falls, 0.19 sq mi, is about 10x off). The confidence label will say "low" or "very low" in these cases.
 - **Summer flows are the weakest.** Low flows depend on groundwater and snowmelt timing that area scaling doesn't capture (±74% typical in summer vs ±35% for the median creek over the year).
 - **Calibrated for western Washington only.** Elsewhere the method still runs, but the error figures and the exponent are untested.
