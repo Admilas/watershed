@@ -180,7 +180,8 @@ def _trend(now_q: Optional[float], earlier_q: Optional[float]) -> Optional[str]:
 
 
 def flow_report(r: Reader, canyon_id: str, area_km2: Optional[float], now: dt.datetime,
-                exponent: float = DEFAULT_EXPONENT, max_donors: int = MAX_DONORS) -> dict:
+                exponent: float = DEFAULT_EXPONENT, max_donors: int = MAX_DONORS,
+                catchment: Optional[dict] = None) -> dict:
     out: dict = {"method": "gauge transfer", "exponent": exponent, "donors": [], "estimate_cfs": None,
                  "range_cfs": None, "trend": None, "forecast": [], "rain_forecast": [], "confidence": "none",
                  "notes": []}
@@ -258,7 +259,7 @@ def flow_report(r: Reader, canyon_id: str, area_km2: Optional[float], now: dt.da
         out["notes"].append("Donor gauges disagree by more than 2x; treat the range as the answer.")
 
     out["forecast"] = forecast_scaled(r, donors, exponent, now)
-    out["rain_forecast"] = rain_forecast(r, canyon_id, area_km2, out["estimate_cfs"], now)
+    out["rain_forecast"] = rain_forecast(r, canyon_id, area_km2, out["estimate_cfs"], now, catchment=catchment)
     loo = (_rain_model() or {}).get("leave_one_out", {}).get("3")
     if out["rain_forecast"] and loo:
         pct = lambda x: f"±{(math.exp(x) - 1) * 100:.0f}%"
@@ -319,9 +320,13 @@ def daily_weather(r: "Reader", site_id: str, start: dt.datetime, end: dt.datetim
 
 
 def rain_forecast(r: "Reader", canyon_id: str, area_km2: float, q0_cfs: float, now: dt.datetime,
-                  days: int = 7) -> list[dict]:
+                  days: int = 7, catchment: Optional[dict] = None) -> list[dict]:
     """Roll today's flow estimate forward through the weather forecast over
-    the catchment with the rain model trained on gauged WA creeks."""
+    the catchment with the rain model trained on gauged WA creeks.
+
+    Rain vs snow is worked out per elevation band of the catchment (from the
+    DEM). The weather is the mean of points spread through the catchment, so
+    its temperature is taken to be at the catchment's mean elevation."""
     from . import rainmodel
     m = _rain_model()
     if not m or not area_km2 or q0_cfs is None:
@@ -336,11 +341,15 @@ def rain_forecast(r: "Reader", canyon_id: str, area_km2: float, q0_cfs: float, n
         return []
     depth = r.series(site, "snow_depth", now - dt.timedelta(hours=3), now + dt.timedelta(hours=1))
     swe0 = (depth[-1][1] * 300.0) if depth else 0.0  # m of snow at ~300 kg/m3 -> mm of water
-    win = rainmodel.water_input(sorted(set(past + [today.isoformat()] + future) & set(wx)), wx, swe0)
-    w_past = [win.get(past[1], 0.0), win.get(today.isoformat(), 0.0)]
-    flows = rainmodel.rollout(m["coef"], q0_cfs, area_km2, w_past, [win.get(d, 0.0) for d in future])
+    cm = catchment or {}
+    win = rainmodel.water_input(sorted(set(past + [today.isoformat()] + future) & set(wx)), wx, swe0,
+                                cm.get("elev_bands_m"), cm.get("elev_mean_m"), m.get("snow"))
+    none = (0.0, 0.0)
+    w_past = [win.get(past[1], none), win.get(today.isoformat(), none)]
+    flows = rainmodel.rollout(m["coef"], q0_cfs, area_km2, w_past, [win.get(d, none) for d in future])
     return [{"date": d, "cfs": round(q, 1), "precip_mm": round(wx[d]["precip_mm"], 1),
-             "water_in_mm": round(win.get(d, 0.0), 1)} for d, q in zip(future, flows)]
+             "water_in_mm": round(sum(win.get(d, none)), 1), "melt_mm": round(win.get(d, none)[1], 1)}
+            for d, q in zip(future, flows)]
 
 
 # ---------------------------------------------------------------- conditions
@@ -448,7 +457,8 @@ def build(store: Store, canyon_id: str, exponent: float = DEFAULT_EXPONENT, now:
         "canyon": {"id": canyon_id, "name": site["name"], "lat": site["lat"], "lon": site["lon"],
                    "catchment": catchment},
         "generated_at": _iso(now),
-        "flow": flow_report(r, canyon_id, catchment and catchment.get("area_km2"), now, exponent),
+        "flow": flow_report(r, canyon_id, catchment and catchment.get("area_km2"), now, exponent,
+                            catchment=catchment),
         "conditions": condition_report(r, canyon_id, catchment, now),
         "disclaimer": "Estimated from public gauge and weather data, not measured in the canyon. "
                       "Check conditions yourself and turn around if the water looks wrong.",
