@@ -15,6 +15,8 @@ LAT, LON = 47.5175, -121.4553
 NOW = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0)
 PAST = (NOW - dt.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
 FUTURE = (NOW + dt.timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M")
+# The gauge fixtures below are dated; reports built from them run at this time.
+FIXTURE_NOW = dt.datetime(2026, 12, 8, 19, tzinfo=dt.timezone.utc)
 
 WIKITEXT = (
     "Check the gauge https://waterdata.usgs.gov/monitoring-location/USGS-12141300/ before going.\n"

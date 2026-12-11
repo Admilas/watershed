@@ -65,6 +65,9 @@ def test_submit_with_flow_report(offline_dem, tmp_path, monkeypatch):
     from test_ingest import FakeHttp, full_routes
     http = FakeHttp(full_routes())
     monkeypatch.setattr(ingest, "Http", lambda raw_dir=None: http)
+    from test_ingest import FIXTURE_NOW
+    from flow import report
+    monkeypatch.setattr(report, "_now", lambda: FIXTURE_NOW)
 
     ws = FakeWS()
     monkeypatch.setitem(sheed.clients, "abcd", ws)

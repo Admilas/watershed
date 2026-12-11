@@ -106,6 +106,8 @@ def test_markdown_renders(store):
 def test_report_for_point_end_to_end(tmp_path, monkeypatch):
     http = FakeHttp(full_routes())
     monkeypatch.setattr(ingest, "Http", lambda raw_dir=None: http)
+    from test_ingest import FIXTURE_NOW
+    monkeypatch.setattr(report, "_now", lambda: FIXTURE_NOW)
 
     class FakeCatchment:
         from shapely.geometry import box
