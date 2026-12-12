@@ -42,7 +42,7 @@ USGS_3DEP_URL = (
     "3DEPElevation/ImageServer/exportImage"
 )
 METERS_PER_DEGREE = 111_320.0
-CACHE_VERSION = 2
+CACHE_VERSION = 3  # 3: elevation bands
 DEM_RETRIES = 3
 DEM_RETRY_DELAY_S = 3.0
 
@@ -83,6 +83,9 @@ class CatchmentResult:
     elev_mean_m: float
     elev_max_m: float
     clipped: bool
+    # Equal-area elevation bands, low to high (median height of each tenth
+    # of the catchment); the flow model splits rain and snow by band.
+    elev_bands_m: list[float] = dataclasses.field(default_factory=list)
 
     @property
     def polygon(self) -> Polygon:
@@ -100,6 +103,7 @@ class CatchmentResult:
             "elev_min_m": round(self.elev_min_m, 1),
             "elev_mean_m": round(self.elev_mean_m, 1),
             "elev_max_m": round(self.elev_max_m, 1),
+            "elev_bands_m": list(self.elev_bands_m),
             "clipped": self.clipped,
         }
 
@@ -131,6 +135,7 @@ class CatchmentResult:
             elev_mean_m=props["elev_mean_m"],
             elev_max_m=props["elev_max_m"],
             clipped=props["clipped"],
+            elev_bands_m=list(props.get("elev_bands_m") or []),
         )
 
 
@@ -224,6 +229,15 @@ def compute_catchment(
         shapely_shape(geom) for geom, value in grid.polygonize(catch_view) if value
     ]
     return polygons, snapped, elevations, cell_size
+
+
+def elevation_bands(elevations: np.ndarray, n: int = 10) -> list[float]:
+    """Median elevation of each equal-area n-th of the catchment, low to high."""
+    z = np.sort(np.asarray(elevations, dtype=float))
+    z = z[np.isfinite(z)]
+    if z.size == 0:
+        return []
+    return [round(float(np.median(part)), 1) for part in np.array_split(z, min(n, z.size))]
 
 
 def catchment_area_km2(n_cells: int, cell_size_deg: float, lat: float) -> float:
@@ -330,6 +344,7 @@ async def _delineate_once(
         elev_mean_m=float(valid.mean()) if valid.size else float("nan"),
         elev_max_m=float(valid.max()) if valid.size else float("nan"),
         clipped=False,
+        elev_bands_m=elevation_bands(valid),
     )
     result.clipped = is_clipped(result.polygon, bbox, dataset)
     if result.clipped:

@@ -27,7 +27,8 @@ def gauge(store, usgs_id, area_km2, dist, flows, ropewiki=False):
 def store(tmp_path):
     s = Store(str(tmp_path / "r.db"))
     s.upsert_sites([Site(CID, "canyon", "Dingford Creek", 47.5175, -121.4553, meta={
-        "catchment": {"area_km2": 40.0, "elev_min_m": 400, "elev_mean_m": 1100, "elev_max_m": 1800},
+        "catchment": {"area_km2": 40.0, "elev_min_m": 400, "elev_mean_m": 1100, "elev_max_m": 1800,
+                      "elev_bands_m": [500, 700, 900, 1000, 1100, 1150, 1250, 1400, 1550, 1750]},
         "ropewiki_title": "Dingford Creek", "ropewiki_url": "https://ropewiki.com/Dingford_Creek"})])
     yield s
     s.close()
@@ -105,8 +106,6 @@ def test_markdown_renders(store):
 def test_report_for_point_end_to_end(tmp_path, monkeypatch):
     http = FakeHttp(full_routes())
     monkeypatch.setattr(ingest, "Http", lambda raw_dir=None: http)
-    # The canned responses are dated 2026-12-08; report as of then, not today.
-    monkeypatch.setattr(report, "_now", lambda: dt.datetime(2026, 12, 8, 19, tzinfo=dt.timezone.utc))
 
     class FakeCatchment:
         from shapely.geometry import box
