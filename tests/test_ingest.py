@@ -26,16 +26,19 @@ agency_cd\tsite_no\tstation_nm\tdec_lat_va\tdec_long_va\talt_va\thuc_cd\tdrain_a
 USGS\t12141300\tMIDDLE FORK SNOQUALMIE RIVER NEAR TANNER, WA\t47.4859\t-121.6476\t1190\t17110010\t154
 USGS\t12999999\tFAR AWAY CREEK\t48.9\t-121.0\t500\t17110010\t3
 """
+# Gauge readings a few hours old, so the report's 48 h freshness check passes whenever the tests run.
+_PST = dt.timezone(dt.timedelta(hours=-8))
+_IV = [(NOW - dt.timedelta(minutes=m)).astimezone(_PST).isoformat(timespec="milliseconds") for m in (210, 195, 180)]
 IV_JSON = {"value": {"timeSeries": [
     {"sourceInfo": {"siteCode": [{"value": "12141300"}]},
      "variable": {"variableCode": [{"value": "00060"}], "noDataValue": -999999.0},
      "values": [{"value": [
-         {"value": "812", "dateTime": "2026-12-08T10:00:00.000-08:00"},
-         {"value": "-999999", "dateTime": "2026-12-08T10:15:00.000-08:00"},
-         {"value": "830", "dateTime": "2026-12-08T10:30:00.000-08:00"}]}]},
+         {"value": "812", "dateTime": _IV[0]},
+         {"value": "-999999", "dateTime": _IV[1]},
+         {"value": "830", "dateTime": _IV[2]}]}]},
     {"sourceInfo": {"siteCode": [{"value": "12141300"}]},
      "variable": {"variableCode": [{"value": "00065"}], "noDataValue": -999999.0},
-     "values": [{"value": [{"value": "4.21", "dateTime": "2026-12-08T10:00:00.000-08:00"}]}]},
+     "values": [{"value": [{"value": "4.21", "dateTime": _IV[0]}]}]},
 ]}}
 NWPS_GAUGE = {"lid": "TANW1", "reach": {"reachId": "23989317"}}
 NWPS_STAGEFLOW = {
@@ -143,7 +146,7 @@ def test_usgs_rdb_and_iv():
     obs = usgs.iv(http, ["12141300"])
     flows = [o for o in obs if o.variable == "discharge"]
     assert [o.value for o in flows] == [812.0, 830.0]  # no-data dropped
-    assert flows[0].time == "2026-12-08T18:00:00+00:00"  # PST converted to UTC
+    assert flows[0].time == (NOW - dt.timedelta(minutes=210)).isoformat()  # PST converted to UTC
 
 
 def test_usgs_falls_back_to_ogc():

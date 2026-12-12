@@ -31,7 +31,7 @@ import sys
 import traceback
 from typing import Callable, Optional
 
-from . import report
+from . import report, tripreports
 from .http import Http
 from .sources import nwps, nws, openmeteo, ropewiki, snotel, usgs
 from .sources.geo import haversine_km
@@ -266,7 +266,7 @@ def report_for_point(lat: float, lon: float, name: str = "", ropewiki_title: Opt
         cid = point_id(lat, lon)
         canyon = {"id": cid, "name": name or ropewiki_title or f"{lat:.4f}, {lon:.4f}",
                   "ropewiki_title": ropewiki_title or name or None, "approx_lat": lat, "approx_lon": lon,
-                  "state": state}
+                  "state": state, "gauge_hints": tripreports.anchor_gauges(lat, lon)}
         ingest_canyon(run, Http(raw_dir=raw_dir), canyon, days, None, workdir, gauge_radius_km,
                       use_catchment=catchment_result is not None, fixed_coords=True,
                       catchment_result=catchment_result)
