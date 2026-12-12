@@ -2,6 +2,7 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY sheed.py catchment.py snowpack.py requirements.txt /app/
 COPY static /app/static
+COPY flow /app/flow
 RUN apt-get update && apt-get install -y g++ gdal-bin libgdal-dev && rm -rf /var/lib/apt/lists/*
 RUN pip3 install --no-cache-dir -r requirements.txt
 # Prime the python cache
