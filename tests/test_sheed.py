@@ -65,10 +65,8 @@ def test_submit_with_flow_report(offline_dem, tmp_path, monkeypatch):
     from test_ingest import FakeHttp, full_routes
     http = FakeHttp(full_routes())
     monkeypatch.setattr(ingest, "Http", lambda raw_dir=None: http)
-    # The canned responses are dated 2026-12-08; report as of then, not today.
-    import datetime as dt
-    from flow import report
-    monkeypatch.setattr(report, "_now", lambda: dt.datetime(2026, 12, 8, 19, tzinfo=dt.timezone.utc))
+    snow_calls = []
+    monkeypatch.setattr(ingest, "add_snow_cover", lambda rep, *a: snow_calls.append(a))  # no network
 
     ws = FakeWS()
     monkeypatch.setitem(sheed.clients, "abcd", ws)
@@ -83,3 +81,4 @@ def test_submit_with_flow_report(offline_dem, tmp_path, monkeypatch):
     assert body["report"]["flow"]["estimate_cfs"] is not None
     assert os.path.isfile(body["report_md"])
     assert any("Flow report done" in m for m in ws.sent)
+    assert len(snow_calls) == 1  # satellite snow cover requested for the catchment

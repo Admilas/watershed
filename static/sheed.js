@@ -513,6 +513,22 @@ function renderReport(rep, mdPath) {
 
     const snow = c.snowpack.map(s => `<li>${escapeHtml(s.name)} (${n(s.elevation_m, 'm')}): ${escapeHtml(s.swe_in)} in water
         ${s.swe_change_7d_in === null ? '' : `(${s.swe_change_7d_in > 0 ? '+' : ''}${escapeHtml(s.swe_change_7d_in)} in / 7 d)`}</li>`).join('');
+    const sc = c.snow_cover;
+    let snowCoverHtml = '';
+    if (sc) {
+        const pct = v => v === null || v === undefined ? '–' : `${Math.round(v * 100)}%`;
+        const when = sc.observed_from === sc.observed_to ? sc.observed_to : `${sc.observed_from} to ${sc.observed_to}`;
+        snowCoverHtml = `<div class="report-label">Satellite snow cover (Sentinel-2)</div>` + (sc.snow_fraction === null
+            ? '<p>No clear satellite view of the catchment in the past month.</p>'
+            : `<p><b>${pct(sc.snow_fraction)}</b> of the catchment, seen ${escapeHtml(when)}
+                ${sc.clear_fraction < 0.95 ? ` (${Math.round(100 - sc.clear_fraction * 100)}% hidden by cloud)` : ''}
+                ${sc.snowline_m !== null ? ` · snow line about ${Math.round(sc.snowline_m)} m` : ''}</p>
+               ${sc.note ? `<p class="report-note">${escapeHtml(sc.note)}</p>` : ''}
+               ${sc.bands.length ? `<table class="report-table"><tr><th>Elevation</th><th>Area</th><th>Snow</th></tr>
+                 ${sc.bands.slice().reverse().map(b => `<tr><td>${Math.round(b.lo_m)}–${Math.round(b.hi_m)} m</td>
+                   <td>${b.area_km2.toFixed(2)} km²</td><td>${pct(b.snow_fraction)}</td></tr>`).join('')}</table>` : ''}
+               ${sc.image ? `<img class="snowcover-map" alt="snow cover map" src="${location.origin}/${encodeURI(sc.image)}">` : ''}`);
+    }
     const fl = w.freezing_level_next_72h_m;
     const rw = c.ropewiki ? `<div class="report-label">RopeWiki: <a target="_blank" href="${escapeHtml(c.ropewiki.url)}">${escapeHtml(c.ropewiki.title)}</a></div>
         ${c.ropewiki.cfs_mentions.slice(0, 5).map(m => `<blockquote>${escapeHtml(m.context)}</blockquote>`).join('')}` : '';
@@ -531,6 +547,7 @@ function renderReport(rep, mdPath) {
             <p>Now ${n(w.temperature_c, '°C')} · snow on ground ${w.snow_depth_m === null ? '–' : escapeHtml(w.snow_depth_m) + ' m'}
                ${fl ? ` · freezing level next 72 h ${fl[0]}–${fl[1]} m` : ''}</p>
             ${snow ? `<div class="report-label">Snowpack (SNOTEL)</div><ul>${snow}</ul>` : ''}
+            ${snowCoverHtml}
             ${rw}
             <p class="report-note">${escapeHtml(rep.disclaimer)}</p>
             ${mdPath ? `<a class="button-link" target="_blank" href="${location.origin}/${encodeURI(mdPath)}">Download report</a>` : ''}

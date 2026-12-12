@@ -1,1 +1,2 @@
 pytest~=8.0
+matplotlib>=3.8,<3.10  # flow/snow_validation.py chart only; 3.10+ pulls numpy 2

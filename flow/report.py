@@ -404,6 +404,25 @@ def condition_report(r: Reader, canyon_id: str, catchment: Optional[dict], now: 
             "flags": condition_flags(weather, snowpack, alerts, catchment)}
 
 
+def snow_cover_flag(sc: Optional[dict]) -> Optional[dict]:
+    """Melt-season note from satellite snow cover (snowcover.py result dict).
+    Snow left in the catchment in summer keeps feeding the creek; once it is
+    gone, flow only falls between rains."""
+    if not sc or sc.get("snow_fraction") is None or (sc.get("clear_fraction") or 0) < 0.5:
+        return None
+    month = int(sc["date"][5:7])
+    pct = sc["snow_fraction"] * 100
+    seen = sc.get("observed_to") or sc["date"]
+    if 5 <= month <= 9 and pct >= 3:
+        line = f" above about {sc['snowline_m']:.0f} m" if sc.get("snowline_m") is not None else ""
+        return {"level": "info", "text": f"Satellite: snow still covers {pct:.0f}% of the catchment{line} "
+                                         f"(seen {seen}); melt is still feeding the creek."}
+    if 6 <= month <= 10 and pct < 3:
+        return {"level": "info", "text": f"Satellite: the catchment is essentially snow-free (seen {seen}); "
+                                         "without rain, flow will keep dropping."}
+    return None
+
+
 def condition_flags(weather: dict, snowpack: list[dict], alerts: list[dict], catchment: Optional[dict]) -> list[dict]:
     """Plain-language warnings, most serious first."""
     flags = []
@@ -459,6 +478,18 @@ def build(store: Store, canyon_id: str, exponent: float = DEFAULT_EXPONENT, now:
     }
 
 
+def _snow_cover_text(sc: dict) -> str:
+    if sc.get("snow_fraction") is None:
+        return "no clear view of the catchment in the past month."
+    when = sc["observed_to"] if sc["observed_from"] == sc["observed_to"] else f"{sc['observed_from']} to {sc['observed_to']}"
+    t = f"{sc['snow_fraction'] * 100:.0f}% of the catchment, seen {when}"
+    if sc["clear_fraction"] < 0.95:
+        t += f" ({100 - sc['clear_fraction'] * 100:.0f}% hidden by cloud)"
+    if sc.get("snowline_m") is not None:
+        t += f"; snow line about {sc['snowline_m']:.0f} m"
+    return t + "." + (f" {sc['note']}" if sc.get("note") else "")
+
+
 def to_markdown(rep: dict) -> str:
     c, f, cond = rep["canyon"], rep["flow"], rep["conditions"]
     w = cond["weather"]
@@ -509,6 +540,14 @@ def to_markdown(rep: dict) -> str:
     for s in cond["snowpack"]:
         ch = "" if s["swe_change_7d_in"] is None else f", {s['swe_change_7d_in']:+} in over 7 days"
         lines.append(f"Snowpack at {s['name']} ({s['elevation_m']:.0f} m): {s['swe_in']} in of water{ch}.")
+    sc = cond.get("snow_cover")
+    if sc:
+        lines += ["", f"Satellite snow cover ({sc['source']}): {_snow_cover_text(sc)}"]
+        if sc.get("bands"):
+            lines += ["", "| Elevation | Area | Snow | Seen |", "| --- | --- | --- | --- |"]
+            lines += [f"| {b['lo_m']:.0f}–{b['hi_m']:.0f} m | {b['area_km2']:.2f} km² | "
+                      f"{'n/a' if b['snow_fraction'] is None else '%.0f%%' % (b['snow_fraction'] * 100)} | "
+                      f"{b['clear_fraction'] * 100:.0f}% |" for b in sc["bands"]]
     if cond["ropewiki"]:
         rw = cond["ropewiki"]
         lines += ["", f"RopeWiki: [{rw['title']}]({rw['url']})"]
