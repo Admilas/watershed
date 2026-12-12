@@ -25,6 +25,7 @@ import os
 import re
 from typing import Optional
 
+from . import tripreports
 from .store import Store
 
 # Tuned by backtesting on gauged Washington creeks (python -m flow.calibrate
@@ -181,7 +182,7 @@ def _trend(now_q: Optional[float], earlier_q: Optional[float]) -> Optional[str]:
 
 def flow_report(r: Reader, canyon_id: str, area_km2: Optional[float], now: dt.datetime,
                 exponent: float = DEFAULT_EXPONENT, max_donors: int = MAX_DONORS) -> dict:
-    out: dict = {"method": "gauge transfer", "exponent": exponent, "donors": [], "estimate_cfs": None,
+    out: dict = {"method": "gauge transfer", "exponent": exponent, "donors": [], "estimate_cfs": None, "rating": None,
                  "range_cfs": None, "trend": None, "forecast": [], "rain_forecast": [], "confidence": "none",
                  "notes": []}
     if not area_km2:
@@ -218,6 +219,7 @@ def flow_report(r: Reader, canyon_id: str, area_km2: Optional[float], now: dt.da
         out["notes"].append("No nearby USGS gauge with recent flow and a known drainage area.")
         return out
 
+    out["gauges_cfs"] = {c["usgs_id"]: c["gauge_cfs"] for c in candidates}
     donors = sorted(candidates, key=lambda c: c["score"])[:max_donors]
     for d in donors:
         d["scaled_cfs"] = round(scale(d["gauge_cfs"], d["area_ratio"], exponent), 1)
@@ -463,11 +465,13 @@ def build(store: Store, canyon_id: str, exponent: float = DEFAULT_EXPONENT, now:
     r = Reader(store)
     site = r.site(canyon_id) or {"name": canyon_id, "lat": None, "lon": None, "meta": {}}
     catchment = site["meta"].get("catchment")
+    flow = flow_report(r, canyon_id, catchment and catchment.get("area_km2"), now, exponent)
+    flow["rating"] = tripreports.rating_for(site["lat"], site["lon"], flow["estimate_cfs"], flow.get("gauges_cfs"))
     return {
         "canyon": {"id": canyon_id, "name": site["name"], "lat": site["lat"], "lon": site["lon"],
                    "catchment": catchment},
         "generated_at": _iso(now),
-        "flow": flow_report(r, canyon_id, catchment and catchment.get("area_km2"), now, exponent),
+        "flow": flow,
         "conditions": condition_report(r, canyon_id, catchment, now),
         "disclaimer": "Estimated from public gauge and weather data, not measured in the canyon. "
                       "Check conditions yourself and turn around if the water looks wrong.",
@@ -514,6 +518,14 @@ def to_markdown(rep: dict) -> str:
                       for p in f["rain_forecast"]]
     else:
         lines.append("No flow estimate.")
+    rt = f.get("rating")
+    if rt:
+        lo = "" if rt["loo_exact"] is None else (
+            f" Tested on those reports one at a time, it named the reporter's exact rating {rt['loo_exact'] * 100:.0f}% "
+            f"of the time and was within one step {rt['loo_within_one'] * 100:.0f}% (always guessing the usual "
+            f"rating: {rt['usual_rating_exact'] * 100:.0f}% exact).")
+        lines += ["", f"**Likely RopeWiki rating: {rt['rating']}**, from {rt['from']}, using cut points learned "
+                      f"from {rt['n_reports']} {rt['canyon']} trip reports ({'; '.join(rt['ranges'])}).{lo}"]
     lines += [f"- {n}" for n in f["notes"]]
     lines += ["", "## Condition report", ""]
     lines += [f"- **{fl['level'].upper()}**: {fl['text']}" for fl in cond["flags"]] or ["- No warnings."]

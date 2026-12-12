@@ -1,0 +1,368 @@
+{
+ "generated": "2026-12-11",
+ "ratings_scale": [
+  "Dry",
+  "Very Low",
+  "Low",
+  "Moderate Low",
+  "Moderate",
+  "Moderate High",
+  "High",
+  "Very High",
+  "Extreme"
+ ],
+ "canyons": [
+  {
+   "id": "ashton",
+   "name": "Ashton Creek (Snow Gulch)",
+   "lat": 48.235629,
+   "lon": -121.689797,
+   "area_km2": 2.042,
+   "n_reports": 10,
+   "n_rated": 10,
+   "n_with_model": 10,
+   "dates": [
+    "2022-09-11",
+    "2026-08-03"
+   ],
+   "model": {
+    "classes": [
+     "Low",
+     "Moderate Low",
+     "Moderate",
+     "High"
+    ],
+    "cuts_cfs": [
+     0.27,
+     0.55,
+     0.75
+    ],
+    "ranges": [
+     "Low: under 0.3 cfs",
+     "Moderate Low: 0.3\u20130.5 cfs",
+     "Moderate: 0.5\u20130.7 cfs",
+     "High: over 0.7 cfs"
+    ],
+    "leave_one_out": {
+     "n": 10,
+     "exact": 0.6,
+     "within_one": 0.8,
+     "usual_rating_exact": 0.5,
+     "usual_rating_within_one": 0.9
+    },
+    "spearman": 0.668
+   },
+   "gauge": {
+    "id": "12137290",
+    "name": "SOUTH FORK SULTAN RIVER NEAR SULTAN, WA",
+    "quoted_by_reporters": false,
+    "n": 10,
+    "classes": [
+     "Low",
+     "Moderate Low",
+     "Moderate",
+     "High"
+    ],
+    "cuts_cfs": [
+     4.7,
+     10.5,
+     17.9
+    ],
+    "ranges": [
+     "Low: under 4.7 cfs",
+     "Moderate Low: 4.7\u201311 cfs",
+     "Moderate: 11\u201318 cfs",
+     "High: over 18 cfs"
+    ],
+    "leave_one_out": {
+     "n": 10,
+     "exact": 0.4,
+     "within_one": 0.8,
+     "usual_rating_exact": 0.5,
+     "usual_rating_within_one": 0.9
+    },
+    "spearman": 0.756,
+    "quotes_vs_daily_mean": [],
+    "season_percentiles": {
+     "p10": 6.5,
+     "p25": 9.8,
+     "p50": 23.7,
+     "p75": 71.0,
+     "p90": 157.0
+    }
+   }
+  },
+  {
+   "id": "dingford",
+   "name": "Dingford Creek",
+   "lat": 47.516695,
+   "lon": -121.451699,
+   "area_km2": 28.063,
+   "n_reports": 27,
+   "n_rated": 26,
+   "n_with_model": 26,
+   "dates": [
+    "2021-08-07",
+    "2026-09-09"
+   ],
+   "model": {
+    "classes": [
+     "Moderate Low",
+     "Moderate",
+     "Moderate High",
+     "High",
+     "Very High"
+    ],
+    "cuts_cfs": [
+     6.35,
+     7.79,
+     10.79,
+     13.28
+    ],
+    "ranges": [
+     "Moderate Low: under 6.3 cfs",
+     "Moderate: 6.3\u20137.8 cfs",
+     "Moderate High: 7.8\u201311 cfs",
+     "High: 11\u201313 cfs",
+     "Very High: over 13 cfs"
+    ],
+    "leave_one_out": {
+     "n": 26,
+     "exact": 0.346,
+     "within_one": 1.0,
+     "usual_rating_exact": 0.423,
+     "usual_rating_within_one": 0.923
+    },
+    "spearman": 0.761
+   },
+   "gauge": {
+    "id": "12141300",
+    "name": "Middle Fork Snoqualmie River near Tanner",
+    "quoted_by_reporters": true,
+    "n": 26,
+    "classes": [
+     "Moderate Low",
+     "Moderate",
+     "Moderate High",
+     "High",
+     "Very High"
+    ],
+    "cuts_cfs": [
+     150.0,
+     225.7,
+     308.3,
+     424.3
+    ],
+    "ranges": [
+     "Moderate Low: under 150 cfs",
+     "Moderate: 150\u2013226 cfs",
+     "Moderate High: 226\u2013308 cfs",
+     "High: 308\u2013424 cfs",
+     "Very High: over 424 cfs"
+    ],
+    "leave_one_out": {
+     "n": 26,
+     "exact": 0.346,
+     "within_one": 0.962,
+     "usual_rating_exact": 0.423,
+     "usual_rating_within_one": 0.923
+    },
+    "spearman": 0.767,
+    "quotes_vs_daily_mean": [
+     {
+      "date": "2026-07-24",
+      "quoted": 195.0,
+      "daily_mean": 196.0
+     },
+     {
+      "date": "2025-08-24",
+      "quoted": 160.0,
+      "daily_mean": 160.0
+     },
+     {
+      "date": "2022-09-16",
+      "quoted": 120.0,
+      "daily_mean": 122.0
+     },
+     {
+      "date": "2022-07-25",
+      "quoted": 574.0,
+      "daily_mean": 544.0
+     },
+     {
+      "date": "2021-09-26",
+      "quoted": 233.0,
+      "daily_mean": 238.0
+     },
+     {
+      "date": "2021-08-20",
+      "quoted": 180.0,
+      "daily_mean": 177.0
+     }
+    ],
+    "season_percentiles": {
+     "p10": 120.0,
+     "p25": 161.0,
+     "p50": 305.0,
+     "p75": 786.0,
+     "p90": 1600.0
+    }
+   }
+  },
+  {
+   "id": "britannia",
+   "name": "Britannia Creek",
+   "lat": 49.626804,
+   "lon": -123.196959,
+   "area_km2": 28.208,
+   "n_reports": 15,
+   "n_rated": 15,
+   "n_with_model": 8,
+   "dates": [
+    "2018-09-14",
+    "2026-09-13"
+   ],
+   "model": {
+    "classes": [
+     "Moderate Low",
+     "Moderate",
+     "Moderate High",
+     "High"
+    ],
+    "cuts_cfs": [
+     7.98,
+     10.62,
+     29.15
+    ],
+    "ranges": [
+     "Moderate Low: under 8.0 cfs",
+     "Moderate: 8.0\u201311 cfs",
+     "Moderate High: 11\u201329 cfs",
+     "High: over 29 cfs"
+    ],
+    "leave_one_out": {
+     "n": 8,
+     "exact": 0.25,
+     "within_one": 0.75,
+     "usual_rating_exact": 0.5,
+     "usual_rating_within_one": 0.625
+    },
+    "spearman": 0.702
+   },
+   "gauge": {
+    "id": "08GA076",
+    "name": "STAWAMUS RIVER AT HIGHWAY NO. 99",
+    "quoted_by_reporters": false,
+    "n": 6,
+    "classes": [
+     "Moderate Low",
+     "Moderate",
+     "Moderate High",
+     "High"
+    ],
+    "cuts_cfs": [
+     15.8,
+     20.8,
+     36.3
+    ],
+    "ranges": [
+     "Moderate Low: under 16 cfs",
+     "Moderate: 16\u201321 cfs",
+     "Moderate High: 21\u201336 cfs",
+     "High: over 36 cfs"
+    ],
+    "leave_one_out": {
+     "n": 6,
+     "exact": 0.333,
+     "within_one": 1.0,
+     "usual_rating_exact": 0.5,
+     "usual_rating_within_one": 0.667
+    },
+    "spearman": 0.82,
+    "quotes_vs_daily_mean": [],
+    "season_percentiles": {
+     "p10": 13.9,
+     "p25": 21.3,
+     "p50": 53.3,
+     "p75": 115.5,
+     "p90": 225.7
+    }
+   }
+  },
+  {
+   "id": "high-falls",
+   "name": "High Falls Creek",
+   "lat": 49.93848,
+   "lon": -123.301037,
+   "area_km2": 28.996,
+   "n_reports": 14,
+   "n_rated": 12,
+   "n_with_model": 8,
+   "dates": [
+    "2023-09-09",
+    "2026-09-20"
+   ],
+   "model": {
+    "classes": [
+     "Moderate",
+     "Moderate High"
+    ],
+    "cuts_cfs": [
+     11.46
+    ],
+    "ranges": [
+     "Moderate: under 11 cfs",
+     "Moderate High: over 11 cfs"
+    ],
+    "leave_one_out": {
+     "n": 8,
+     "exact": 0.875,
+     "within_one": 1.0,
+     "usual_rating_exact": 0.0,
+     "usual_rating_within_one": 1.0
+    },
+    "spearman": 0.878
+   },
+   "gauge": {
+    "id": "08GA072",
+    "name": "CHEAKAMUS RIVER ABOVE MILLAR CREEK",
+    "quoted_by_reporters": false,
+    "n": 8,
+    "classes": [
+     "Moderate",
+     "Moderate High"
+    ],
+    "cuts_cfs": [
+     698.3
+    ],
+    "ranges": [
+     "Moderate: under 698 cfs",
+     "Moderate High: over 698 cfs"
+    ],
+    "leave_one_out": {
+     "n": 8,
+     "exact": 0.75,
+     "within_one": 1.0,
+     "usual_rating_exact": 0.0,
+     "usual_rating_within_one": 1.0
+    },
+    "spearman": 0.768,
+    "quotes_vs_daily_mean": [],
+    "season_percentiles": {
+     "p10": 420.2,
+     "p25": 692.2,
+     "p50": 981.8,
+     "p75": 1334.9,
+     "p90": 1786.9
+    }
+   }
+  }
+ ],
+ "across_canyons": {
+  "n": 50,
+  "exact": 0.44,
+  "within_one": 0.94,
+  "usual_rating_exact": 0.26,
+  "usual_rating_within_one": 0.74
+ }
+}

@@ -105,7 +105,6 @@ def test_markdown_renders(store):
 def test_report_for_point_end_to_end(tmp_path, monkeypatch):
     http = FakeHttp(full_routes())
     monkeypatch.setattr(ingest, "Http", lambda raw_dir=None: http)
-    monkeypatch.setattr(report, "_now", lambda: NOW)  # fixtures are dated 2026-12-08
 
     class FakeCatchment:
         from shapely.geometry import box
@@ -122,6 +121,9 @@ def test_report_for_point_end_to_end(tmp_path, monkeypatch):
     assert f["donors"][0]["usgs_id"] == "12141300"
     # 830 cfs at a 398.9 km2 gauge scaled to 40 km2
     assert f["estimate_cfs"] == pytest.approx(830 * (40 / 398.86) ** report.DEFAULT_EXPONENT, rel=0.01)
+    # Dingford has learned trip-report ratings on this gauge; 830 cfs is past the Very High cut
+    assert f["rating"]["basis"] == "gauge" and f["rating"]["rating"] == "Very High"
+    assert "Likely RopeWiki rating: Very High" in report.to_markdown(rep)
     assert rep["conditions"]["ropewiki"]["title"] == "Dingford Creek"
     assert any("Flood Watch" in fl["text"] for fl in rep["conditions"]["flags"])
     assert rep["canyon"]["lat"] == 47.5175  # user's point kept

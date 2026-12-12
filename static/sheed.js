@@ -500,6 +500,15 @@ function renderReport(rep, mdPath) {
                     `<div><span>${escapeHtml(p.date.slice(5))}</span><b>${Math.round(p.cfs)}</b><span>${Math.round(p.precip_mm)} mm</span></div>`).join('')}</div>`;
         }
     }
+    if (f.rating) {
+        const r = f.rating, pc = v => `${Math.round(v * 100)}%`;
+        flowHtml += `<div class="flow-rating">Likely RopeWiki rating: <b>${escapeHtml(r.rating)}</b>
+            <span class="flow-sub">from ${escapeHtml(r.from)}</span></div>
+            <p class="report-note">Learned from ${escapeHtml(r.n_reports)} ${escapeHtml(r.canyon)} trip reports:
+            ${r.ranges.map(escapeHtml).join('; ')}.
+            ${r.loo_exact === null ? '' : `Tested on those reports one at a time: exact rating ${pc(r.loo_exact)},
+            within one step ${pc(r.loo_within_one)} (always guessing the usual rating: ${pc(r.usual_rating_exact)}).`}</p>`;
+    }
     flowHtml += f.notes.map(t => `<p class="report-note">${escapeHtml(t)}</p>`).join('');
 
     const snow = c.snowpack.map(s => `<li>${escapeHtml(s.name)} (${n(s.elevation_m, 'm')}): ${escapeHtml(s.swe_in)} in water

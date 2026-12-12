@@ -63,12 +63,8 @@ def test_submit_with_flow_report(offline_dem, tmp_path, monkeypatch):
     import sheed
     from flow import ingest
     from test_ingest import FakeHttp, full_routes
-    import datetime as dt
-    from flow import report
     http = FakeHttp(full_routes())
     monkeypatch.setattr(ingest, "Http", lambda raw_dir=None: http)
-    # fixtures are dated 2026-12-08; freeze the clock so they stay "recent"
-    monkeypatch.setattr(report, "_now", lambda: dt.datetime(2026, 12, 8, 20, tzinfo=dt.timezone.utc))
     snow_calls = []
     monkeypatch.setattr(ingest, "add_snow_cover", lambda rep, *a: snow_calls.append(a))  # no network
 

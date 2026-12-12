@@ -394,6 +394,7 @@ button:disabled {
 .report { margin-top: 16px; }
 .report h2 { font-size: 18px; margin: 18px 0 8px; }
 .flow-headline { font-size: 28px; font-weight: 600; }
+.flow-rating { font-size: 18px; margin-top: 10px; }
 .flow-sub { display: block; font-size: 13px; font-weight: 400; color: #555; }
 .report-table { border-collapse: collapse; margin: 8px 0; font-size: 13px; width: 100%; }
 .report-table th, .report-table td { border-bottom: 1px solid #ddd; padding: 4px 6px; text-align: left; }
