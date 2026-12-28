@@ -173,6 +173,9 @@ async function submit(e) {
         gauge_radius_km: +$('gauge_radius_km').value,
         exponent: +$('exponent').value,
         days: +$('days').value,
+        snow_box: $('snow_box').checked,
+        snow_area_mi2: +$('snow_area_mi2').value,
+        snow_date: $('snow_date').value || null,
     };
     const url = new URL(location);
     if (body.name) url.searchParams.set('name', body.name); else url.searchParams.delete('name');
@@ -240,6 +243,7 @@ function showResult(res) {
             <a class="button secondary" href="${esc(caltopo)}" target="_blank" rel="noopener"
                title="CalTopo loads the KML from this server, so it only works when the server is reachable from the internet">Open in CalTopo</a>
         </p>
+        ${res.snow_box ? renderSnowBox(res.snow_box) : ''}
         ${res.report ? renderReport(res.report) : ''}`;
     $('result').hidden = false;
 }
@@ -277,6 +281,28 @@ function renderFlow(f) {
     return html + f.notes.map(t => `<p class="note">${esc(t)}</p>`).join('');
 }
 
+function renderSnowBox(sb) {
+    const pct = v => (v === null || v === undefined) ? '–' : `${Math.round(v * 100)}%`;
+    let html = `<h3>Snow around the canyon</h3>
+        <p class="note">Sentinel-2, ${esc(sb.area_mi2)} sq mi square centred on the point, clear looks closest to ${esc(sb.date)}.</p>`;
+    if (sb.snow_fraction === null || sb.snow_fraction === undefined) {
+        return html + `<p>No clear satellite view within 15 days of ${esc(sb.date)}.</p>`;
+    }
+    const when = sb.observed_from === sb.observed_to ? sb.observed_to : `${sb.observed_from} to ${sb.observed_to}`;
+    html += `<div class="headline">${pct(sb.snow_fraction)} snow
+        <span>${num(sb.snow_area_km2 / 2.58999, 'sq mi', 1)} of the ${esc(sb.area_mi2)} sq mi seen, imaged ${esc(when)}
+        ${sb.clear_fraction < 0.95 ? ` · ${Math.round(100 - sb.clear_fraction * 100)}% hidden by cloud` : ''}
+        ${sb.snowline_m != null ? ` · snow line about ${num(sb.snowline_m, 'm')} (${num(sb.snowline_m * 3.28084, 'ft')})` : ''}</span></div>`;
+    if (sb.bands && sb.bands.length) {
+        html += `<table><tr><th>Elevation</th><th>Area</th><th>Snow</th></tr>
+            ${sb.bands.slice().reverse().map(b => `<tr><td>${num(b.lo_m)}–${num(b.hi_m, 'm')}</td>
+              <td>${num(b.area_km2 / 2.58999, 'sq mi', 2)}</td><td>${pct(b.snow_fraction)}</td></tr>`).join('')}</table>`;
+    }
+    if (sb.note) html += `<p class="note">${esc(sb.note)}</p>`;
+    if (sb.image) html += `<img class="snowmap" alt="snow map" src="${esc(sb.image)}">`;
+    return html;
+}
+
 function renderSnowCover(sc) {
     if (!sc) return '';
     const pct = v => (v === null || v === undefined) ? '–' : `${Math.round(v * 100)}%`;
@@ -287,7 +313,7 @@ function renderSnowCover(sc) {
     return `<h4>Satellite snow cover (Sentinel-2)</h4>
         <p><b>${pct(sc.snow_fraction)}</b> of the catchment, seen ${esc(when)}${sc.snowline_m != null ? ` · snow line about ${num(sc.snowline_m, 'm')}` : ''}</p>
         ${sc.note ? `<p class="note">${esc(sc.note)}</p>` : ''}
-        ${sc.image ? `<img class="snowmap" alt="snow cover map" src="/${encodeURI(sc.image)}">` : ''}`;
+        ${sc.image ? `<img class="snowmap" alt="snow cover map" src="${esc(sc.image)}">` : ''}`;
 }
 
 function renderReport(rep) {
@@ -324,9 +350,10 @@ window.addEventListener('DOMContentLoaded', () => {
     setupMap();
     setupTypeahead();
     $('run-form').addEventListener('submit', submit);
-    for (const [id, out] of [['expand', 'expand-out'], ['gauge_radius_km', 'radius-out'], ['exponent', 'exponent-out']]) {
+    for (const [id, out] of [['expand', 'expand-out'], ['gauge_radius_km', 'radius-out'], ['exponent', 'exponent-out'], ['snow_area_mi2', 'snow-area-out']]) {
         $(id).addEventListener('input', () => { $(out).textContent = $(id).value; });
     }
+    $('snow_date').max = new Date().toISOString().slice(0, 10);
     const q = new URLSearchParams(location.search);
     if (q.get('name')) $('name').value = q.get('name');
     const pt = parsePoint(`${q.get('lat')},${q.get('lon')}`);

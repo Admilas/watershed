@@ -65,6 +65,17 @@
                     <span><input type="range" id="exponent" name="exponent" min="0.5" max="1.2" step="0.05" value="1.2">
                         <span class="hint">canyon flow = gauge flow × (canyon area ÷ gauge area)<sup>exponent</sup>; 1.2 is tuned on WA creeks</span></span>
 
+                    <label for="snow_box">Satellite snow</label>
+                    <span><input type="checkbox" id="snow_box" name="snow_box" checked>
+                        <span class="hint">count snow in Sentinel-2 imagery around the canyon</span></span>
+
+                    <label for="snow_area_mi2">Snow area <output for="snow_area_mi2" id="snow-area-out">5</output> sq mi</label>
+                    <input type="range" id="snow_area_mi2" name="snow_area_mi2" min="1" max="25" step="1" value="5">
+
+                    <label for="snow_date">Snow date</label>
+                    <span><input type="date" id="snow_date" name="snow_date" min="2017-01-01">
+                        <span class="hint">blank = today; uses the clear looks closest to this date, up to 15 days either side</span></span>
+
                     <label for="days">History</label>
                     <select id="days" name="days">
                         <option value="3">3 days</option>

@@ -40,7 +40,10 @@ RETRY_EXPAND = 0.1
 # side), so larger boxes use the 30 m DEM; it is plenty for a basin that size.
 RETRY_LADDER = (0.1, 0.2, 0.3)
 COARSE_ABOVE = 0.1
-SNAP_ACC_THRESHOLD = 1000
+# Snapping looks for the nearest cell draining at least this much. In area,
+# not cells, so 10 m and 30 m DEMs agree; 0.25 km2 skips the small gullies
+# that sit closer to a pin than the creek it was meant for.
+SNAP_MIN_AREA_KM2 = 0.25
 USGS_3DEP_URL = (
     "https://elevation.nationalmap.gov/arcgis/rest/services/"
     "3DEPElevation/ImageServer/exportImage"
@@ -196,7 +199,7 @@ def compute_catchment(
     lon: float,
     lat: float,
     snap: bool = True,
-    snap_threshold: int = SNAP_ACC_THRESHOLD,
+    snap_min_km2: float = SNAP_MIN_AREA_KM2,
 ) -> tuple[list[Polygon], Optional[tuple[float, float]], np.ndarray, float]:
     """Delineate the catchment draining to (lon, lat) on the DEM.
 
@@ -230,7 +233,8 @@ def compute_catchment(
     snapped = None
     if snap:
         acc = hydro.accumulation(fdir)
-        row, col = hydro.nearest_cell(acc > snap_threshold, row_f, col_f, dx_m, dy_m)
+        min_cells = snap_min_km2 * 1e6 / (dx_m * dy_m)
+        row, col = hydro.nearest_cell(acc >= min_cells, row_f, col_f, dx_m, dy_m)
         x = transform.c + (col + 0.5) * transform.a
         y = transform.f + (row + 0.5) * transform.e
         snapped = (float(x), float(y))

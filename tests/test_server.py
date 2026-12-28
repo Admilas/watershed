@@ -109,3 +109,31 @@ async def test_index_served(tmp_path):
         assert r.status == 200
         assert "Canyon Flow" in await r.text()
         assert (await client.get("/static/app.js")).status == 200
+
+
+async def test_run_snow_box(offline_dem, tmp_path, monkeypatch):
+    import snowcover
+    calls = []
+
+    def fake_snow_around(lat, lon, date, area_mi2, cache_dir, image_path):
+        calls.append((lat, lon, date, area_mi2))
+        return snowcover.SnowCover(date=date or "2026-12-28", snow_fraction=0.4, clear_fraction=1.0,
+                                   snow_area_km2=5.18, area_km2=12.95, observed_from="2026-12-20",
+                                   observed_to="2026-12-24", scenes=[], bands=[], snowline_m=900.0)
+
+    monkeypatch.setattr(snowcover, "snow_around", fake_snow_around)
+    lat, lon = outlet()
+    status, lines, _ = await post_run(tmp_path, {
+        "lat": lat, "lon": lon, "dem": "USGS30m", "snap": False, "expand": 0.1, "flow": False,
+        "snow_box": True, "snow_date": "2025-07-04", "snow_area_mi2": 5,
+    })
+    assert calls == [(lat, lon, "2025-07-04", 5.0)]
+    sb = lines[-1]["result"]["snow_box"]
+    assert sb["snow_fraction"] == 0.4 and sb["area_mi2"] == 5.0
+
+
+def test_snow_date_validated():
+    with pytest.raises(server.BadRequest):
+        server.RunRequest.from_dict({"coordinates": "47.5,-121.4", "snow_date": "2010-01-01"})
+    with pytest.raises(server.BadRequest):
+        server.RunRequest.from_dict({"coordinates": "47.5,-121.4", "snow_date": "July"})

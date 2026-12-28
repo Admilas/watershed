@@ -170,3 +170,21 @@ def test_load_reports_groups_by_canyon(tmp_path):
                  "ashton,Ashton,48.2,-121.6,2024-09-20,,\n")
     c = V.load_reports(str(p))
     assert list(c) == ["ashton"] and [r["rating"] for r in c["ashton"]["reports"]] == [6, 2]
+
+
+def test_square_around_is_five_square_miles():
+    import math
+    sq = S.square_around(47.5, -121.5, 5.0)
+    minx, miny, maxx, maxy = sq.bounds
+    w_km = (maxx - minx) * 111.32 * math.cos(math.radians(47.5))
+    h_km = (maxy - miny) * 111.32
+    assert w_km * h_km == pytest.approx(5.0 * 2.589988, rel=0.01)
+    assert sq.centroid.x == pytest.approx(-121.5) and sq.centroid.y == pytest.approx(47.5)
+
+
+def test_groups_closest_to_target_first():
+    import datetime as dt
+    items = [{"properties": {"datetime": f"2025-07-{d:02d}T19:00:00Z"}, "id": str(d)} for d in (1, 3, 6, 9)]
+    order = [d.day for d, _ in S._group_by_date(items, dt.date(2025, 7, 5))]
+    assert order == [6, 3, 1, 9]
+    assert [d.day for d, _ in S._group_by_date(items)] == [9, 6, 3, 1]

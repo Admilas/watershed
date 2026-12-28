@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import datetime as dt
 import json
 import logging
 import math
@@ -34,6 +35,7 @@ from xml.sax.saxutils import escape
 from aiohttp import web
 
 import catchment
+import snowcover
 from flow import ingest as flow_ingest
 from flow import report as flow_report
 from flow.http import Http
@@ -72,6 +74,18 @@ def _num(data: dict, key: str, default: float, lo: float, hi: float) -> float:
     return min(hi, max(lo, v))
 
 
+def _date(v) -> Optional[str]:
+    if v in (None, ""):
+        return None
+    try:
+        d = dt.date.fromisoformat(str(v))
+    except ValueError:
+        raise BadRequest("snow_date must be YYYY-MM-DD")
+    if not dt.date(2017, 1, 1) <= d <= dt.date.today():
+        raise BadRequest("snow_date must be between 2017-01-01 and today")
+    return d.isoformat()
+
+
 def parse_point(text: str) -> tuple[float, float]:
     m = re.fullmatch(r"\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*", text or "")
     if not m:
@@ -95,6 +109,9 @@ class RunRequest:
     gauge_radius_km: float = 25.0
     exponent: float = flow_report.DEFAULT_EXPONENT
     ropewiki_title: Optional[str] = None
+    snow_box: bool = True
+    snow_date: Optional[str] = None   # YYYY-MM-DD; default today
+    snow_area_mi2: float = snowcover.DEFAULT_AREA_MI2
 
     @classmethod
     def from_dict(cls, data: dict) -> "RunRequest":
@@ -118,6 +135,9 @@ class RunRequest:
             gauge_radius_km=_num(data, "gauge_radius_km", 25.0, 5, 100),
             exponent=_num(data, "exponent", flow_report.DEFAULT_EXPONENT, 0.5, 1.2),
             ropewiki_title=(str(data["ropewiki_title"]).strip() or None) if data.get("ropewiki_title") else None,
+            snow_box=_bool(data.get("snow_box", True)),
+            snow_date=_date(data.get("snow_date")),
+            snow_area_mi2=_num(data, "snow_area_mi2", snowcover.DEFAULT_AREA_MI2, 0.5, 50),
         )
 
 
@@ -193,6 +213,7 @@ class RunResult:
     catchment: catchment.CatchmentResult
     files: dict = field(default_factory=dict)
     report: Optional[dict] = None
+    snow_box: Optional[dict] = None
 
     def to_dict(self) -> dict:
         return {
@@ -203,6 +224,7 @@ class RunResult:
             "geojson": self.catchment.to_geojson(),
             "files": self.files,
             "report": self.report,
+            "snow_box": self.snow_box,
         }
 
 
@@ -242,10 +264,29 @@ async def run(req: RunRequest, say: LogFn, outdir: str = OUTPUT_DIR) -> RunResul
             for source, status in out.report.get("sources", {}).items():
                 if not status.get("ok"):
                     await say(f"{source} unavailable: {status.get('error', '')[:160]}")
+            sc = out.report.get("conditions", {}).get("snow_cover") or {}
+            if sc.get("image"):  # file path -> URL the page can load
+                sc["image"] = output_url(sc["image"], outdir)
             md = write_text(os.path.join(folder, "flow-report.md"), flow_report.to_markdown(out.report))
             files["report_md"] = output_url(md, outdir)
             est = out.report["flow"]["estimate_cfs"]
             await say("Flow estimate: " + (f"{est:.0f} cfs" if est is not None else "none"))
+    if req.snow_box:
+        when = req.snow_date or "today"
+        await say(f"Satellite snow over {req.snow_area_mi2:g} sq mi around the point, clear looks closest to {when}...")
+        try:
+            sc = await asyncio.to_thread(
+                snowcover.snow_around, req.lat, req.lon, req.snow_date, area_mi2=req.snow_area_mi2,
+                cache_dir=os.path.join(outdir, "snowcover"),
+                image_path=os.path.join(folder, f"snow-{req.snow_date or dt.date.today().isoformat()}.png"),
+            )
+        except Exception as e:  # imagery is an add-on too
+            log.exception("snow box failed")
+            await say(f"Satellite snow failed: {e}")
+        else:
+            out.snow_box = {**sc.to_dict(), "area_mi2": req.snow_area_mi2,
+                            "image": output_url(sc.image, outdir) if sc.image else None}
+            await say(sc.summary_short().capitalize())
     await say("Done")
     return out
 

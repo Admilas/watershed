@@ -28,7 +28,8 @@ so the result also gives snow cover per band and a snow line.
 
 CLI:
     python snowcover.py 48.2356 -121.6898 --date 2023-07-27
-    python snowcover.py --geojson "output/watershed - ashton.geojson" --series 2023-05-01 2023-09-30
+    python snowcover.py 48.2356 -121.6898 --around 5 --date 2023-07-27   # 5 sq mi square
+    python snowcover.py --geojson output/ashton-.../catchment.geojson --series 2023-05-01 2023-09-30
 """
 from __future__ import annotations
 
@@ -58,7 +59,7 @@ USGS_3DEP_URL = (
     "https://elevation.nationalmap.gov/arcgis/rest/services/"
     "3DEPElevation/ImageServer/exportImage"
 )
-USER_AGENT = "watershed-snowcover/0.1 (+https://github.com/Admilas/watershed)"
+USER_AGENT = "canyon-flow-snowcover/0.2 (+https://github.com/Admilas/watershed)"
 
 RESOLUTION_M = 20.0          # native resolution of the SWIR band
 NDSI_SNOW = 0.4              # NDSI above this is snow ...
@@ -378,9 +379,9 @@ class SnowCover:
 
     def summary(self) -> str:
         if self.snow_fraction is None:
-            return f"No clear Sentinel-2 view of the catchment in the {len(self.scenes)} passes checked before {self.date}."
+            return f"No clear Sentinel-2 view of the area in the {len(self.scenes)} passes checked before {self.date}."
         when = self.observed_to if self.observed_from == self.observed_to else f"{self.observed_from} to {self.observed_to}"
-        s = (f"Snow covers {self.snow_fraction * 100:.0f}% of the catchment "
+        s = (f"Snow covers {self.snow_fraction * 100:.0f}% of the area "
              f"({self.snow_area_km2:.2f} of {self.area_km2:.2f} km²), seen {when}")
         if self.clear_fraction < 0.95:
             s += f"; {100 - self.clear_fraction * 100:.0f}% hidden by cloud"
@@ -458,11 +459,15 @@ def season_note(date: str) -> Optional[str]:
     return WINTER_NOTE if int(date[5:7]) in (11, 12, 1, 2) else None
 
 
-def _group_by_date(items: list[dict]) -> list[tuple[dt.date, list[dict]]]:
+def _group_by_date(items: list[dict], target: Optional[dt.date] = None) -> list[tuple[dt.date, list[dict]]]:
+    """Scenes grouped by acquisition date: newest first, or closest to
+    target first (earlier wins a tie) when target is given."""
     groups: dict[dt.date, list[dict]] = {}
     for it in items:
         groups.setdefault(scene_date(it), []).append(it)
-    return sorted(groups.items(), reverse=True)
+    if target is None:
+        return sorted(groups.items(), reverse=True)
+    return sorted(groups.items(), key=lambda kv: (abs((kv[0] - target).days), kv[0] > target))
 
 
 class _SceneCache:
@@ -492,14 +497,19 @@ def _date_state(group: list[dict], grid: Grid, cache: _SceneCache) -> np.ndarray
 def snow_cover(polygon, date: dt.date | str | None = None, lookback_days: int = DEFAULT_LOOKBACK_DAYS,
                max_dates: int = DEFAULT_MAX_DATES, band_m: float = DEFAULT_BAND_M,
                cache_dir: Optional[str] = "output/snowcover", image_path: Optional[str] = None,
-               res: float = RESOLUTION_M) -> SnowCover:
-    """Snow cover of the catchment polygon (lon/lat shapely Polygon) as of
-    date (default today): a composite of the most recent clear look at each
-    pixel within lookback_days before it."""
+               res: float = RESOLUTION_M, after_days: int = 0) -> SnowCover:
+    """Snow cover of the polygon (lon/lat shapely Polygon) as of date
+    (default today): a composite of the most recent clear look at each
+    pixel within lookback_days before it.
+
+    With after_days > 0 the window also runs that many days past date (never
+    past today) and each pixel takes the clear look closest to date, before
+    or after: for "what did it look like around the day we went"."""
     date = _as_date(date)
+    end = min(date + dt.timedelta(days=max(0, after_days)), dt.date.today()) if after_days > 0 else date
     grid, poly_utm = make_grid(polygon, res)
     inside = polygon_mask(grid, poly_utm)
-    items = [it for it in search_scenes(polygon, date - dt.timedelta(days=lookback_days), date)
+    items = [it for it in search_scenes(polygon, date - dt.timedelta(days=lookback_days), end)
              if (it["properties"].get("eo:cloud_cover") or 0) < SKIP_TILE_CLOUD_PCT]
     cache = _SceneCache(cache_dir, grid)
     state = np.zeros((grid.height, grid.width), np.uint8)
@@ -513,9 +523,9 @@ def snow_cover(polygon, date: dt.date | str | None = None, lookback_days: int = 
             log.warning("scene %s unreadable: %s", scene_date(group[0]), e)
             return None
 
-    groups = _group_by_date(items)[:max_dates]
+    groups = _group_by_date(items, date if end > date else None)[:max_dates]
     with ThreadPoolExecutor(4) as pool:
-        maps = pool.map(load, (g for _, g in groups))  # lazily, newest first
+        maps = pool.map(load, (g for _, g in groups))  # lazily, best first
         _composite(groups, maps, inside, state, scenes, used, n_inside)
     dem = _try_dem(grid, cache_dir)
     res_ = _summarise(date.isoformat(), state, inside, dem, band_m, grid, scenes, used)
@@ -526,8 +536,8 @@ def snow_cover(polygon, date: dt.date | str | None = None, lookback_days: int = 
 
 
 def _composite(groups, maps, inside, state, scenes, used, n_inside) -> bool:
-    """Fill state from the newest clear look per pixel; True once the
-    catchment is (nearly) all seen."""
+    """Fill state from the first clear look per pixel, in group order (newest,
+    or closest to the date); True once the polygon is (nearly) all seen."""
     for (d, _), m in zip(groups, maps):
         if m is None:
             continue
@@ -634,11 +644,47 @@ def render(state: np.ndarray, inside: np.ndarray, dem: Optional[np.ndarray], pat
     img = Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8))
     img = img.resize((w * scale, h * scale), Image.NEAREST)
     if label:
-        import snowpack  # reuse the date bar
-        img = snowpack.add_date_bar(img, label)
+        img = add_label_bar(img, label)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     img.save(path)
     return path
+
+
+def add_label_bar(img, text: str, height: int = 28):
+    """The image with a black bar along the bottom carrying text."""
+    from PIL import Image, ImageDraw, ImageFont
+    out = Image.new("RGB", (img.width, img.height + height), (0, 0, 0))
+    out.paste(img.convert("RGB"), (0, 0))
+    try:
+        font = ImageFont.load_default(size=16)
+    except TypeError:  # Pillow < 10.1
+        font = ImageFont.load_default()
+    ImageDraw.Draw(out).text((8, img.height + height // 2), text, fill=(255, 255, 255), font=font, anchor="lm")
+    return out
+
+
+# ----------------------------------------------------------------- area around a point
+
+SQ_MI_KM2 = 2.589988
+DEFAULT_AREA_MI2 = 5.0
+DEFAULT_AROUND_DAYS = 15
+
+
+def square_around(lat: float, lon: float, area_mi2: float = DEFAULT_AREA_MI2):
+    """A lon/lat square of area_mi2 square miles centred on the point."""
+    from shapely.geometry import box
+    half_km = math.sqrt(area_mi2 * SQ_MI_KM2) / 2
+    dlat = half_km / 111.32
+    dlon = half_km / (111.32 * math.cos(math.radians(lat)))
+    return box(lon - dlon, lat - dlat, lon + dlon, lat + dlat)
+
+
+def snow_around(lat: float, lon: float, date: dt.date | str | None = None,
+                area_mi2: float = DEFAULT_AREA_MI2, days: int = DEFAULT_AROUND_DAYS, **kw) -> SnowCover:
+    """Snow cover of a square of area_mi2 (default 5 sq mi) around a canyon,
+    from the clear Sentinel-2 looks closest to date (up to `days` either side;
+    default today, so the latest looks). Needs no catchment."""
+    return snow_cover(square_around(lat, lon, area_mi2), date, lookback_days=days, after_days=days, **kw)
 
 
 # ----------------------------------------------------------------- CLI
@@ -662,6 +708,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     p.add_argument("lat", type=float, nargs="?")
     p.add_argument("lon", type=float, nargs="?")
     p.add_argument("--geojson", help="Catchment polygon instead of delineating from lat/lon")
+    p.add_argument("--around", type=float, metavar="SQ_MI", nargs="?", const=DEFAULT_AREA_MI2,
+                   help=f"Use a square of this many sq mi around lat/lon instead of the catchment "
+                        f"(default {DEFAULT_AREA_MI2:g}), and the clear looks closest to --date either side")
     p.add_argument("--date", help="As-of date, YYYY-MM-DD (default today)")
     p.add_argument("--lookback", type=int, default=DEFAULT_LOOKBACK_DAYS, help="Days to look back for clear views")
     p.add_argument("--series", nargs=2, metavar=("START", "END"), help="Every clear pass between two dates")
@@ -672,8 +721,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
+    after = 0
     if args.geojson:
         polygon = load_polygon(args.geojson)
+    elif args.around and args.lat is not None and args.lon is not None:
+        polygon = square_around(args.lat, args.lon, args.around)
+        after = args.lookback
     elif args.lat is not None and args.lon is not None:
         import asyncio
         import catchment
@@ -691,7 +744,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                       f"line {'' if s.snowline_m is None else '%.0f m' % s.snowline_m}")
         return 0
     res = snow_cover(polygon, args.date, lookback_days=args.lookback, band_m=args.band_m,
-                     cache_dir=args.cache_dir, image_path=args.image)
+                     cache_dir=args.cache_dir, image_path=args.image, after_days=after)
     if args.json:
         print(json.dumps(res.to_dict(), indent=1))
     else:

@@ -55,10 +55,14 @@ Open <http://localhost:8080>. `HOST` and `PORT` environment variables work too.
    | Gauge search | How far to look for USGS gauges to scale from | 25 km |
    | Area exponent | The `b` in `flow × (area ratio)^b`; 1.2 is the calibrated value | 1.2 |
    | History | Days of recent gauge and weather data to pull | 7 days |
+   | Satellite snow | Count snow in Sentinel-2 imagery over a square around the canyon | on |
+   | Snow area | Size of that square | 5 sq mi |
+   | Snow date | Date to look at; each pixel uses the clear look closest to it, up to 15 days either side | today |
 
 3. Press **Get report**. Progress streams into the log box while the DEM downloads and data sources are queried (usually under a minute).
 4. Read the results:
    - **Catchment**: drawn on the map, with area, elevation range, and the KML and GeoJSON files (and an "Open in CalTopo" link, which works when the server is reachable from the internet).
+   - **Snow around the canyon**: share of the square under snow, when it was imaged, how much was hidden by cloud, snow line, snow by elevation band, and a map.
    - **Flow report**: estimated flow now, range across donor gauges, trend, confidence with its typical error, the NWS / National Water Model forecast scaled to the canyon, and the rain-driven forecast for the next few days.
    - **Condition report**: warning flags (NWS alerts, heavy rain, rain on snow), rain in the last and next 24 h / 72 h / 7 days, freezing level against the catchment's elevation, SNOTEL snowpack, satellite snow cover over the catchment (Sentinel-2: percent covered, snow line, per-elevation table and map), and RopeWiki flow notes.
 5. Use **Report (Markdown)** to save the report.
@@ -166,7 +170,7 @@ journalctl --user -u canyon-flow -f    # logs
 | `static/` | The page: `index.html`, `app.js` (map, RopeWiki typeahead, report rendering), `app.css` |
 | `catchment.py` | DEM fetch, catchment delineation, area/elevation stats, clipping detection, per-point cache; also a CLI |
 | `hydro.py` | The terrain engine: depression filling, flow direction, accumulation, upstream area (numba) |
-| `snowcover.py` | Catchment snow cover for any date since 2017 from Sentinel-2 on Microsoft Planetary Computer: cloud-masked composite, per-elevation-band cover and snow line; used by the condition report; CLI `python snowcover.py LAT LON --date YYYY-MM-DD` or `--series START END` |
+| `snowcover.py` | Catchment snow cover for any date since 2017 from Sentinel-2 on Microsoft Planetary Computer: cloud-masked composite, per-elevation-band cover and snow line; used by the condition report. `snow_around(lat, lon, date)` does the same for a 5 sq mi square around a point using the clear looks closest to the date (the web app's "Snow around the canyon"). CLI `python snowcover.py LAT LON --date YYYY-MM-DD`, `--around 5`, or `--series START END` |
 | `flow/snow_validation.py` | Compares satellite snow cover and the gauge model with dated trip reports; results in `flow/validation/snow/README.md` |
 | `flow/ingest.py` | Pulls all data sources into SQLite; `report_for_point()` for one-off reports |
 | `flow/sources/` | One module per source: `usgs`, `nwps`, `nws`, `openmeteo`, `snotel`, `ropewiki`, `geo` |
@@ -182,7 +186,7 @@ journalctl --user -u canyon-flow -f    # logs
 1. A DEM box around the point is fetched from the [USGS 3DEP](https://www.usgs.gov/3d-elevation-program) ImageServer: `USGS10m` (1/3 arc-second) or `USGS30m` (1 arc-second).
 2. `hydro.py` removes pits, depressions and flats in one pass with Priority-Flood + ε ([Barnes et al. 2014](https://arxiv.org/abs/1511.04463)): the DEM is flooded inward from its edges in elevation order, and any cell no higher than the cell that reached it is raised by the smallest possible step, so every cell drains to the edge and flats drain toward their spill point.
 3. D8 flow direction is the steepest drop to one of the 8 neighbours, using the real cell size in metres. On a degree grid a cell is narrower east-west than north-south (about 0.68 as wide at 47° N), so this matters for which neighbour is steepest.
-4. If snapping is on, the point moves to the nearest cell (in metres) draining more than 1,000 cells, so a pin dropped beside a creek lands on it.
+4. If snapping is on, the point moves to the nearest cell (in metres) draining at least 0.25 km², so a pin dropped beside a creek lands on it rather than on a gully next to it. Turn snapping off for a canyon smaller than that.
 5. Every cell that drains to that point is collected and turned into a polygon (rasterio). Area comes from the cell count at that latitude; elevation stats from the DEM cells inside it.
 6. If the polygon touches the edge of the box, it is clipped: the box is enlarged and the run repeats.
 

@@ -33,7 +33,7 @@ def test_snap_moves_point_onto_channel(dem_path):
     # Well away from the DEM edge, whose bottom row collects flow too
     lat, lon = row_to_lat(SIZE - 40), col_to_lon(LEFT_CHANNEL_COL)
     off_channel_lon = lon + 6 * ARCSEC
-    _, snapped, _, _ = catchment.compute_catchment(dem_path, off_channel_lon, lat, snap=True, snap_threshold=500)
+    _, snapped, _, _ = catchment.compute_catchment(dem_path, off_channel_lon, lat, snap=True, snap_min_km2=0.3)
     assert snapped is not None
     # the snapped point is the centre of the channel cell
     assert snapped[0] == pytest.approx(lon, abs=ARCSEC)
