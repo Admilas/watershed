@@ -60,7 +60,7 @@ Open <http://localhost:8080>. `HOST` and `PORT` environment variables work too.
 4. Read the results:
    - **Catchment**: drawn on the map, with area, elevation range, and the KML and GeoJSON files (and an "Open in CalTopo" link, which works when the server is reachable from the internet).
    - **Flow report**: estimated flow now, range across donor gauges, trend, confidence with its typical error, the NWS / National Water Model forecast scaled to the canyon, and the rain-driven forecast for the next few days.
-   - **Condition report**: warning flags (NWS alerts, heavy rain, rain on snow), rain in the last and next 24 h / 72 h / 7 days, freezing level against the catchment's elevation, SNOTEL snowpack, and RopeWiki flow notes.
+   - **Condition report**: warning flags (NWS alerts, heavy rain, rain on snow), rain in the last and next 24 h / 72 h / 7 days, freezing level against the catchment's elevation, SNOTEL snowpack, satellite snow cover over the catchment (Sentinel-2: percent covered, snow line, per-elevation table and map), and RopeWiki flow notes.
 5. Use **Report (Markdown)** to save the report.
 
 The same run is available as an API: `POST /api/run` with JSON such as `{"lat": 47.5157, "lon": -121.454, "name": "Dingford Creek"}` streams one JSON object per line, `{"log": ...}` while working and then `{"result": ...}` with the catchment, file links and both reports.
@@ -166,6 +166,8 @@ journalctl --user -u canyon-flow -f    # logs
 | `static/` | The page: `index.html`, `app.js` (map, RopeWiki typeahead, report rendering), `app.css` |
 | `catchment.py` | DEM fetch, catchment delineation, area/elevation stats, clipping detection, per-point cache; also a CLI |
 | `hydro.py` | The terrain engine: depression filling, flow direction, accumulation, upstream area (numba) |
+| `snowcover.py` | Catchment snow cover for any date since 2017 from Sentinel-2 on Microsoft Planetary Computer: cloud-masked composite, per-elevation-band cover and snow line; used by the condition report; CLI `python snowcover.py LAT LON --date YYYY-MM-DD` or `--series START END` |
+| `flow/snow_validation.py` | Compares satellite snow cover and the gauge model with dated trip reports; results in `flow/validation/snow/README.md` |
 | `flow/ingest.py` | Pulls all data sources into SQLite; `report_for_point()` for one-off reports |
 | `flow/sources/` | One module per source: `usgs`, `nwps`, `nws`, `openmeteo`, `snotel`, `ropewiki`, `geo` |
 | `flow/report.py` | Builds the flow and condition reports from stored data |
@@ -194,6 +196,7 @@ journalctl --user -u canyon-flow -f    # logs
 | NWS API | Gridded forecast (rain, snow, snow level) and active alerts |
 | Open-Meteo | Hourly recent weather and 16-day forecast at points inside the catchment; ERA5 archive for training |
 | NRCS SNOTEL | Snow water equivalent, depth, precipitation and temperature at nearby stations |
+| Sentinel-2 L2A (Microsoft Planetary Computer) | Snow cover over the catchment: latest clear looks over the past 30 days, any date since 2017 |
 | RopeWiki | Canyon coordinates, linked gauges, flow notes |
 
 Each source runs on its own, so one failing doesn't stop the rest.

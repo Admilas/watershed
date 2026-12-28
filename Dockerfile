@@ -2,7 +2,7 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt /app/
 RUN pip3 install --no-cache-dir -r requirements.txt
-COPY server.py catchment.py hydro.py /app/
+COPY server.py catchment.py hydro.py snowcover.py /app/
 COPY static /app/static
 COPY flow /app/flow
 # Compile the numba kernels into the image so the first request is fast
