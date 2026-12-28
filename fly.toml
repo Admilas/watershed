@@ -1,4 +1,4 @@
-app = 'watershed'
+app = 'canyon-flow'
 primary_region = 'sea'
 
 [build]

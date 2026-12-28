@@ -35,7 +35,7 @@ def test_snap_moves_point_onto_channel(dem_path):
     off_channel_lon = lon + 6 * ARCSEC
     _, snapped, _, _ = catchment.compute_catchment(dem_path, off_channel_lon, lat, snap=True, snap_threshold=500)
     assert snapped is not None
-    # pysheds reports the snapped cell by its corner, so allow one cell
+    # the snapped point is the centre of the channel cell
     assert snapped[0] == pytest.approx(lon, abs=ARCSEC)
 
 

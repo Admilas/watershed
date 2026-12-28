@@ -1,119 +1,85 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="thunderforest-api-key" content="__THUNDERFOREST_API_KEY__">
-    <link rel="icon" href="/static/favicon.png" type="image/x-icon">
-    <link rel="stylesheet" type="text/css" href="/static/style.css">
-    <link rel="stylesheet" type="text/css" href="/static/spinner.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Canyon Flow</title>
+    <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-    <title>Watershed Calculator</title>
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+    <link rel="stylesheet" href="/static/app.css">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script src="/static/sheed.js"></script>
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="/static/app.js" defer></script>
 </head>
-
 <body>
-    <div id="mainbox">
-        <div id="formbox" class="subbox">
-
-            <img id="logo" src="static/logo.webp">
-            <h1>Watershed Calculator</h1>
-
-            <form action="/" method="post">
-                <input type="hidden" id="client_id" name="client_id">
-
-                <label for="coordinates">Coordinates or canyon name</label>
-                <div id="coords-wrapper">
-                    <input type="text" id="coordinates" name="coordinates" autocomplete="off" required>
-                    <div id="coords-suggestions" hidden></div>
-                </div>
-                <a id="ropewiki-link" target="_blank" rel="noopener" hidden></a>
-
-                <div id="map"></div>
-
-                <a href="#" id="toggle-advanced">More Options</a>
-
-                <div id="advanced-section">
-                    <div class="options-grid">
-                        <label for="name">Name</label>
-                        <input type="text" id="name" name="name">
-                        <div class="help-text">Used in map labels and output filenames</div>
-
-                        <label for="expand_factor">Area size <span id="expand_factor_value">0.06</span></label>
-                        <input type="range" id="expand_factor" name="expand_factor" min="0.06" max="0.2" step="0.01" value="0.06" required>
-                        <div class="help-text">How large an area to model around your coordinates. Increase if the watershed gets clipped</div>
-
-                        <label for="dem">DEM</label>
-                        <select name="dem" id="dem" required>
-                          <option value="USGS30m" selected="selected">USGS30m</option>
-                          <option value="USGS10m">USGS10m</option>
-                        </select>
-                        <div class="help-text">Elevation source. 10m is more detailed but slower and uses more memory</div>
-
-                        <label for="snap">Snap to river</label>
-                        <input type="checkbox" id="snap" name="snap" checked>
-                        <div class="help-text">Move the start point to the nearest river cell before calculating</div>
-
-                        <label for="snowpack">Snowpack imagery</label>
-                        <input type="checkbox" id="snowpack" name="snowpack">
-                        <div class="help-text">Fetch Sentinel-2 imagery covering the watershed for the last 30 days (deduped)</div>
-
-                        <label for="snowpack_layer">Snowpack band</label>
-                        <select name="snowpack_layer" id="snowpack_layer" disabled>
-                          <option value="tc" selected="selected">True Color</option>
-                          <option value="fc">False Red</option>
-                          <option value="ag">False Green</option>
-                          <option value="burn">False Burn</option>
-                        </select>
-                        <div class="help-text">Sentinel band combination to render</div>
-
-                        <label for="snowpack_compare">Compare to</label>
-                        <div class="compare-controls">
-                            <select name="snowpack_compare" id="snowpack_compare" disabled>
-                              <option value="off" selected="selected">Off</option>
-                              <option value="1y">1 year prior</option>
-                              <option value="1m">1 month prior</option>
-                              <option value="custom">Custom date…</option>
-                            </select>
-                            <input type="date" id="snowpack_compare_date" name="snowpack_compare_date" hidden disabled>
-                        </div>
-                        <div class="help-text">Also fetch each current image's counterpart from an earlier date and show them paired</div>
-
-                        <label for="flow_report">Flow &amp; conditions</label>
-                        <input type="checkbox" id="flow_report" name="flow_report" checked>
-                        <div class="help-text">Estimate flow from nearby USGS gauges and report weather, snowpack and alerts for the catchment</div>
-
-                        <label for="gauge_radius_km">Gauge search radius <span id="gauge_radius_km_value">25</span> km</label>
-                        <input type="range" id="gauge_radius_km" name="gauge_radius_km" min="5" max="100" step="5" value="25">
-                        <div class="help-text">How far to look for USGS stream gauges to scale flow from</div>
-
-                        <label for="flow_exponent">Scaling exponent <span id="flow_exponent_value">1.2</span></label>
-                        <input type="range" id="flow_exponent" name="flow_exponent" min="0.5" max="1.2" step="0.05" value="1.2">
-                        <div class="help-text">Canyon flow = gauge flow × (canyon area ÷ gauge area)<sup>exponent</sup>. 1.0 is a straight area ratio; 1.2 is tuned on WA gauges</div>
-
-                        <label for="flow_days">History</label>
-                        <select name="flow_days" id="flow_days">
-                          <option value="3">3 days</option>
-                          <option value="7" selected="selected">7 days</option>
-                          <option value="30">30 days</option>
-                        </select>
-                        <div class="help-text">How much recent gauge, weather and snow data to pull</div>
-                    </div>
-                </div>
-
-                <button type="submit" id="submitbutton">Calculate</button>
-            </form>
-
-        </div>
-
-        <div id="responsebox" class="subbox"></div>
-        <div id="logbox" class="subbox">Log</div>
+<header>
+    <img src="/static/logo.svg" alt="" width="40" height="40">
+    <div>
+        <h1>Canyon Flow</h1>
+        <p>Catchment, flow estimate and conditions for any canyon in the US</p>
     </div>
+</header>
 
+<main>
+    <section class="panel" id="request">
+        <form id="run-form" autocomplete="off">
+            <label for="point">Coordinates or RopeWiki canyon</label>
+            <div class="typeahead">
+                <input id="point" name="point" placeholder="47.4448, -121.6968  or  Dingford Creek" required>
+                <ul id="suggestions" role="listbox" hidden></ul>
+            </div>
+            <p id="picked" class="hint" hidden></p>
+            <p class="hint">Or click the map, or drag the pin.</p>
+
+            <div id="map" aria-label="Map: click to pick a point"></div>
+
+            <details id="options">
+                <summary>Options</summary>
+                <div class="grid">
+                    <label for="name">Name</label>
+                    <input id="name" name="name" placeholder="used in file and map labels">
+
+                    <label for="dem">Elevation data</label>
+                    <select id="dem" name="dem">
+                        <option value="USGS10m" selected>USGS 3DEP 10 m (sharper)</option>
+                        <option value="USGS30m">USGS 3DEP 30 m (faster)</option>
+                    </select>
+
+                    <label for="snap">Snap to stream</label>
+                    <span><input type="checkbox" id="snap" name="snap" checked>
+                        <span class="hint">move the point to the nearest stream channel first</span></span>
+
+                    <label for="expand">Starting box <output for="expand" id="expand-out">0.05</output>°</label>
+                    <span><input type="range" id="expand" name="expand" min="0.02" max="0.2" step="0.01" value="0.05">
+                        <span class="hint">grows by itself if the catchment reaches the edge</span></span>
+
+                    <label for="flow">Flow &amp; conditions</label>
+                    <span><input type="checkbox" id="flow" name="flow" checked>
+                        <span class="hint">gauges, forecasts, weather, snowpack, alerts</span></span>
+
+                    <label for="gauge_radius_km">Gauge search <output for="gauge_radius_km" id="radius-out">25</output> km</label>
+                    <input type="range" id="gauge_radius_km" name="gauge_radius_km" min="5" max="100" step="5" value="25">
+
+                    <label for="exponent">Area exponent <output for="exponent" id="exponent-out">1.2</output></label>
+                    <span><input type="range" id="exponent" name="exponent" min="0.5" max="1.2" step="0.05" value="1.2">
+                        <span class="hint">canyon flow = gauge flow × (canyon area ÷ gauge area)<sup>exponent</sup>; 1.2 is tuned on WA creeks</span></span>
+
+                    <label for="days">History</label>
+                    <select id="days" name="days">
+                        <option value="3">3 days</option>
+                        <option value="7" selected>7 days</option>
+                        <option value="30">30 days</option>
+                    </select>
+                </div>
+            </details>
+
+            <button type="submit" id="go">Get report</button>
+        </form>
+        <ol id="log" hidden></ol>
+    </section>
+
+    <section class="panel" id="result" hidden></section>
+</main>
 </body>
-
 </html>

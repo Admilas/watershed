@@ -4,15 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Watershed is a Python web application that calculates watershed catchments from geographic coordinates using USGS DEM data. It provides both KML and GeoJSON outputs for integration with mapping tools like CalTopo.
+Canyon Flow is a Python web application that delineates the catchment above a canyon from USGS DEM data, then estimates its flow now and forecast (flow report) and its weather, snow and alert conditions (condition report). Catchments are written as KML and GeoJSON for CalTopo and other mapping tools. It is a standalone project: all code here is our own (it began as a fork of hcooper/watershed, whose code has been replaced).
 
 ## Commands
 
 ### Running the Application
 ```bash
-python sheed.py
+python server.py
 ```
-Starts the web server on port 8080. No API key required (DEMs fetched directly from USGS 3DEP).
+Starts the web server on port 8080 (`--host`, `--port`). No API key required (DEMs fetched directly from USGS 3DEP).
 
 ### Dependencies
 ```bash
@@ -21,8 +21,8 @@ pip install -r requirements.txt
 
 ### Docker Deployment
 ```bash
-docker build -t watershed .
-docker run -p 8080:8080 watershed
+docker build -t canyon-flow .
+docker run -p 8080:8080 canyon-flow
 ```
 
 ### Fly.io Deployment
@@ -36,28 +36,26 @@ App is configured for the 'sea' region with 1GB memory.
 ### Core Components
 
 - **catchment.py**: Library for DEM fetching, catchment delineation, area/elevation stats, clipping detection and a per-point result cache. Also a CLI.
-- **sheed.py**: Web server; its Watershed class calls `catchment.delineate()` then writes KML/GeoJSON and Sentinel imagery
+- **hydro.py**: our terrain engine (numba): Priority-Flood+epsilon depression/flat filling, metric-aware D8 flow direction, accumulation, upstream mask
+- **server.py**: aiohttp web app; `POST /api/run` streams NDJSON progress then the result (catchment stats + GeoJSON, KML/GeoJSON/report file URLs, flow and condition reports from `flow.ingest.report_for_point`)
 - **flow/calibrate.py**: backtests the gauge-transfer flow model on gauged WA creeks (each treated as ungauged) and tunes its settings; results in `flow/calibration/` (`params.json` is read by `flow/report.py`)
 - **flow/weather_history.py** / **flow/rainmodel.py**: basin weather (NLDI basins + Open-Meteo archive) for the calibration gauges, and the rain-driven flow forecast trained on it (`rainmodel.json`); see `flow/calibration/RAINFALL.md`
 - **flow/tripreports.py**: parses RopeWiki trip reports pasted into `flow/validation/reports/`, matches each to gauge and model flow, learns per-canyon cfs cut points per waterflow rating (`flow/validation/ratings.json`, read by `flow/report.py`); results in `flow/validation/VALIDATION.md`. **flow/sources/wsc.py**: Water Survey of Canada gauges for BC canyons
-- **snowpack.py**: Sentinel-2 imagery from CalTopo tiles and snow-fraction estimate
 - **tests/**: pytest suite using a synthetic DEM (no network)
-- **Web interface**: aiohttp-based server with WebSocket support for real-time logging
-- **Frontend**: Static HTML/CSS/JS in `/static/` directory
+- **Frontend**: `static/index.html`, `static/app.js`, `static/app.css` (Leaflet map on USGS topo tiles, RopeWiki typeahead, report rendering)
 
 ### Key Dependencies
 
-- **pysheds**: Primary watershed calculation engine using flow direction algorithms
-- **aiohttp**: Async web framework for the server
-- **simplekml**: KML file generation
-- **geojson**: GeoJSON output format
-- **shapely**: Geometry operations for clipping detection
+- **numba**: compiles the hydro.py kernels
+- **rasterio**: reads the DEM GeoTIFF and polygonizes the catchment mask
+- **aiohttp**: async web framework for the server
+- **shapely**: catchment geometry (KML is written directly, no library)
 
 ### Data Flow
 
 1. User submits coordinates via web form
 2. System fetches DEM data from USGS 3DEP ImageServer
-3. pysheds processes DEM for flow direction and accumulation
+3. hydro.py fills depressions and computes flow direction and accumulation
 4. Watershed catchment is calculated using flow algorithms
 5. Clipping detection checks if watershed extends beyond DEM bounds
 6. If clipped, automatically retries with larger expand_factor
@@ -68,5 +66,5 @@ App is configured for the 'sea' region with 1GB memory.
 
 - DEMs fetched directly from USGS 3DEP ImageServer (no API key)
 - Output files stored in `/output/` directory
-- WebSocket client management for real-time progress updates
+- Progress streams to the page as NDJSON lines from `POST /api/run`
 - Snap-to-river functionality moves calculation point to nearest high-accumulation cell

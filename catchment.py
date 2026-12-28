@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Catchment delineation as a reusable library.
 
-Everything here is independent of the web server, so the flow engine, the
-CLI and tests can all compute a catchment the same way sheed.py does.
+Everything here is independent of the web server, so the web app, the flow
+engine, the CLI and tests all compute a catchment the same way. The terrain
+hydrology itself (depression filling, flow direction, accumulation, upstream
+area) is our own, in hydro.py.
 
     result = await delineate(lat, lon)
     result.polygon        # shapely Polygon (lon/lat)
@@ -23,8 +25,11 @@ from typing import Awaitable, Callable, Optional
 
 import aiohttp
 import numpy as np
-from pysheds.grid import Grid
+import rasterio
+import rasterio.features
 from shapely.geometry import Polygon, mapping, shape as shapely_shape
+
+import hydro
 
 DATASET_ARCSEC = {"USGS30m": 1.0, "USGS10m": 1.0 / 3.0}
 DEFAULT_DATASET = "USGS10m"
@@ -36,13 +41,12 @@ RETRY_EXPAND = 0.1
 RETRY_LADDER = (0.1, 0.2, 0.3)
 COARSE_ABOVE = 0.1
 SNAP_ACC_THRESHOLD = 1000
-DIRMAP = (64, 128, 1, 2, 4, 8, 16, 32)
 USGS_3DEP_URL = (
     "https://elevation.nationalmap.gov/arcgis/rest/services/"
     "3DEPElevation/ImageServer/exportImage"
 )
 METERS_PER_DEGREE = 111_320.0
-CACHE_VERSION = 2
+CACHE_VERSION = 4  # 4: in-house engine (hydro.py)
 DEM_RETRIES = 3
 DEM_RETRY_DELAY_S = 3.0
 
@@ -86,7 +90,7 @@ class CatchmentResult:
 
     @property
     def polygon(self) -> Polygon:
-        """The largest polygon (pysheds can occasionally return slivers)."""
+        """The largest polygon (a catchment can come back with a stray sliver)."""
         return max(self.polygons, key=lambda p: p.area)
 
     def stats(self) -> dict:
@@ -136,9 +140,8 @@ class CatchmentResult:
 
 def dem_request_params(bbox: BBox, dataset: str) -> dict:
     # Match the source's native arc-second grid so output cells are square
-    # in degrees — pysheds' D8 flow direction assumes square pixels, and a
-    # cos(lat) correction here gave non-square cells that snapped to the
-    # wrong drainage.
+    # in degrees. hydro.flow_directions accounts for the narrower east-west
+    # width in metres itself, so the request stays on the native grid.
     deg_per_cell = DATASET_ARCSEC[dataset] / 3600.0
     width_px = max(1, round((bbox.max_x - bbox.min_x) / deg_per_cell))
     height_px = max(1, round((bbox.max_y - bbox.min_y) / deg_per_cell))
@@ -198,32 +201,52 @@ def compute_catchment(
     """Delineate the catchment draining to (lon, lat) on the DEM.
 
     Returns (polygons, snapped_point, catchment_elevations, cell_size_deg).
+    snapped_point is the centre of the stream cell used, (lon, lat).
     CPU-bound; call via asyncio.to_thread from async code.
     """
-    grid = Grid.from_raster(dem_path)
-    dem = grid.read_raster(dem_path)
+    with rasterio.open(dem_path) as src:
+        dem = src.read(1).astype(np.float64)
+        transform = src.transform
+        nodata = src.nodata
+    valid = np.isfinite(dem)
+    if nodata is not None:
+        valid &= dem != nodata
+    valid &= dem > -9000  # 3DEP's -9999 / -3.4e38 fill, whatever the header says
 
-    inflated = grid.resolve_flats(grid.fill_depressions(grid.fill_pits(dem)))
-    fdir = grid.flowdir(inflated, dirmap=DIRMAP)
+    cell_x, cell_y = abs(float(transform.a)), abs(float(transform.e))
+    mid_lat = float(transform.f + transform.e * dem.shape[0] / 2)
+    dy_m = cell_y * METERS_PER_DEGREE
+    dx_m = cell_x * METERS_PER_DEGREE * math.cos(math.radians(mid_lat))
+
+    filled = hydro.fill_depressions(dem, valid)
+    fdir = hydro.flow_directions(filled, valid, dx_m, dy_m)
+
+    col_f = (lon - transform.c) / transform.a
+    row_f = (lat - transform.f) / transform.e
+    row, col = int(math.floor(row_f)), int(math.floor(col_f))
+    if not (0 <= row < dem.shape[0] and 0 <= col < dem.shape[1]):
+        raise ValueError(f"point {lat},{lon} is outside the DEM")
 
     snapped = None
-    x, y = lon, lat
     if snap:
-        acc = grid.accumulation(fdir, dirmap=DIRMAP)
-        x, y = grid.snap_to_mask(acc > snap_threshold, (lon, lat))
+        acc = hydro.accumulation(fdir)
+        row, col = hydro.nearest_cell(acc > snap_threshold, row_f, col_f, dx_m, dy_m)
+        x = transform.c + (col + 0.5) * transform.a
+        y = transform.f + (row + 0.5) * transform.e
         snapped = (float(x), float(y))
+    if not valid[row, col]:
+        raise ValueError(f"no elevation data at {lat},{lon}")
 
-    catch = grid.catchment(x=x, y=y, fdir=fdir, dirmap=DIRMAP, xytype="coordinate")
-
-    elevations = np.asarray(dem)[np.asarray(catch, dtype=bool)]
-    cell_size = abs(float(grid.affine.a))
-
-    grid.clip_to(catch)
-    catch_view = grid.view(catch, dtype=np.uint8)
+    mask = hydro.upstream_mask(fdir, row, col)
+    elevations = dem[mask & valid]
     polygons = [
-        shapely_shape(geom) for geom, value in grid.polygonize(catch_view) if value
+        shapely_shape(geom)
+        for geom, value in rasterio.features.shapes(
+            mask.astype(np.uint8), mask=mask, transform=transform, connectivity=4
+        )
+        if value
     ]
-    return polygons, snapped, elevations, cell_size
+    return polygons, snapped, elevations, cell_x
 
 
 def catchment_area_km2(n_cells: int, cell_size_deg: float, lat: float) -> float:

@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Optional
 
-USER_AGENT = "watershed-flow/0.1 (+https://github.com/Admilas/watershed)"
+USER_AGENT = "canyon-flow/0.2 (+https://github.com/Admilas/watershed)"
 log = logging.getLogger("flow.http")
 
 

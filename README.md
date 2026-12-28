@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="static/logo.webp" width=200>
-  <h1>Watershed</h1>
+  <img src="static/logo.svg" width=120>
+  <h1>Canyon Flow</h1>
 </p>
 
-Watershed works out the catchment above any point in the US and estimates how much water is flowing through it now and over the next few days. Give it a canyon's coordinates (or its RopeWiki name) and it returns:
+Canyon Flow works out the catchment above any point in the US and estimates how much water is flowing through it now and over the next few days. Give it a canyon's coordinates (or its RopeWiki name) and it returns:
 
 - the **catchment** as KML and GeoJSON, ready to load into [CalTopo](https://caltopo.com/) or other mapping tools,
 - a **flow report**: estimated flow in cfs, a range, trend, confidence, and a forecast, and
@@ -33,34 +33,37 @@ No API keys are needed. Every data source is a free public service.
 ## 2. Run the web app
 
 ```bash
-python sheed.py
+python server.py                     # http://localhost:8080
+python server.py --host 127.0.0.1 --port 9000
+python server.py --host ::           # IPv6 (and IPv4 on most systems)
 ```
 
-Open <http://localhost:8080>. The server listens on both IPv4 and IPv6; if your machine has no IPv6 and startup fails on the `::` address, change `host=["0.0.0.0", "::"]` at the bottom of `sheed.py` to `host="127.0.0.1"`.
+Open <http://localhost:8080>. `HOST` and `PORT` environment variables work too.
 
 ## 3. Get a catchment, flow report and condition report
 
-1. In **Coordinates or canyon name**, enter `lat, lon` in decimal degrees (for example `47.4448, -121.6968` for Twin Falls), or type a canyon name and pick it from the RopeWiki suggestions.
-2. Open **More Options** if you want to change anything:
+1. In **Coordinates or RopeWiki canyon**, enter `lat, lon` in decimal degrees (for example `47.4448, -121.6968` for Twin Falls), type a canyon name and pick it from the RopeWiki suggestions, or click the map. `?lat=..&lon=..&name=..` in the URL fills the form, so a link can open straight onto a canyon.
+2. Open **Options** if you want to change anything:
 
    | Option | What it does | Default |
    | --- | --- | --- |
    | Name | Label used on the map and in file names | blank |
-   | Area size | How big a DEM box to fetch around the point (grows automatically if the catchment is clipped) | 0.06° |
-   | DEM | `USGS30m` (faster) or `USGS10m` (sharper) | USGS30m |
-   | Snap to river | Move the point to the nearest stream cell before tracing the catchment | on |
-   | Snowpack imagery | Sentinel-2 image of the catchment, with optional comparison date | off |
+   | Elevation data | USGS 3DEP `10 m` (sharper) or `30 m` (faster) | 10 m |
+   | Snap to stream | Move the point to the nearest stream cell before tracing the catchment | on |
+   | Starting box | Half-width of the DEM box fetched around the point (grows automatically if the catchment is clipped) | 0.05° |
    | Flow & conditions | Produce the flow and condition reports | on |
-   | Gauge search radius | How far to look for USGS gauges to scale from | 25 km |
-   | Scaling exponent | The `b` in `flow × (area ratio)^b`; 1.2 is the calibrated value | 1.2 |
+   | Gauge search | How far to look for USGS gauges to scale from | 25 km |
+   | Area exponent | The `b` in `flow × (area ratio)^b`; 1.2 is the calibrated value | 1.2 |
    | History | Days of recent gauge and weather data to pull | 7 days |
 
-3. Press submit. Progress streams into the log box while the DEM downloads and data sources are queried (usually under a minute).
+3. Press **Get report**. Progress streams into the log box while the DEM downloads and data sources are queried (usually under a minute).
 4. Read the results:
-   - **Catchment**: area, elevation range, and links to the KML and GeoJSON files (and an "open in CalTopo" link).
+   - **Catchment**: drawn on the map, with area, elevation range, and the KML and GeoJSON files (and an "Open in CalTopo" link, which works when the server is reachable from the internet).
    - **Flow report**: estimated flow now, range across donor gauges, trend, confidence with its typical error, the NWS / National Water Model forecast scaled to the canyon, and the rain-driven forecast for the next few days.
    - **Condition report**: warning flags (NWS alerts, heavy rain, rain on snow), rain in the last and next 24 h / 72 h / 7 days, freezing level against the catchment's elevation, SNOTEL snowpack, and RopeWiki flow notes.
-5. Use **Download report** to save the report as Markdown.
+5. Use **Report (Markdown)** to save the report.
+
+The same run is available as an API: `POST /api/run` with JSON such as `{"lat": 47.5157, "lon": -121.454, "name": "Dingford Creek"}` streams one JSON object per line, `{"log": ...}` while working and then `{"result": ...}` with the catchment, file links and both reports.
 
 ## 4. Use it from Python or the shell
 
@@ -135,20 +138,20 @@ Tests use a synthetic DEM and canned API responses, so they run offline.
 **Docker**
 
 ```bash
-docker build -t watershed .
-docker run -p 8080:8080 watershed
+docker build -t canyon-flow .
+docker run -p 8080:8080 canyon-flow
 ```
 
-**Fly.io**: `fly deploy` (configured for the `sea` region with 1 GB memory in `fly.toml`).
+**Fly.io**: `fly launch --no-deploy` once to create your own app (the name in `fly.toml` is `canyon-flow`; change it if that is taken), then `fly deploy`. Configured for the `sea` region with 1 GB memory.
 
-**systemd user service**: the included `watershed.service` assumes the repo is at `~/watershed` with a venv at `~/watershed/venv`.
+**systemd user service**: the included `canyon-flow.service` assumes the repo is at `~/canyon-flow` with a venv at `~/canyon-flow/venv`.
 
 ```bash
 mkdir -p ~/.config/systemd/user
-cp watershed.service ~/.config/systemd/user/
+cp canyon-flow.service ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now watershed
-journalctl --user -u watershed -f    # logs
+systemctl --user enable --now canyon-flow
+journalctl --user -u canyon-flow -f    # logs
 ```
 
 ---
@@ -159,9 +162,10 @@ journalctl --user -u watershed -f    # logs
 
 | Path | Role |
 | --- | --- |
-| `sheed.py` | aiohttp web server: form, WebSocket progress log, KML/GeoJSON output, RopeWiki search, report rendering |
+| `server.py` | aiohttp web app: `POST /api/run` (streams progress, then the result), KML/GeoJSON output, RopeWiki search |
+| `static/` | The page: `index.html`, `app.js` (map, RopeWiki typeahead, report rendering), `app.css` |
 | `catchment.py` | DEM fetch, catchment delineation, area/elevation stats, clipping detection, per-point cache; also a CLI |
-| `snowpack.py` | Sentinel-2 imagery from CalTopo tiles and a snow-fraction estimate |
+| `hydro.py` | The terrain engine: depression filling, flow direction, accumulation, upstream area (numba) |
 | `flow/ingest.py` | Pulls all data sources into SQLite; `report_for_point()` for one-off reports |
 | `flow/sources/` | One module per source: `usgs`, `nwps`, `nws`, `openmeteo`, `snotel`, `ropewiki`, `geo` |
 | `flow/report.py` | Builds the flow and condition reports from stored data |
@@ -174,10 +178,11 @@ journalctl --user -u watershed -f    # logs
 ## Catchment delineation
 
 1. A DEM box around the point is fetched from the [USGS 3DEP](https://www.usgs.gov/3d-elevation-program) ImageServer: `USGS10m` (1/3 arc-second) or `USGS30m` (1 arc-second).
-2. [pysheds](https://github.com/mdbartos/pysheds) fills pits and depressions, resolves flats, and computes D8 flow direction and flow accumulation.
-3. If snapping is on, the point moves to the nearest high-accumulation cell, so a pin dropped beside a creek lands on it.
-4. The upstream catchment is traced and turned into a polygon (shapely). Area comes from the cell count at that latitude; elevation stats from the DEM cells inside it.
-5. If the polygon touches the edge of the box, it is clipped: the box is enlarged and the run repeats.
+2. `hydro.py` removes pits, depressions and flats in one pass with Priority-Flood + ε ([Barnes et al. 2014](https://arxiv.org/abs/1511.04463)): the DEM is flooded inward from its edges in elevation order, and any cell no higher than the cell that reached it is raised by the smallest possible step, so every cell drains to the edge and flats drain toward their spill point.
+3. D8 flow direction is the steepest drop to one of the 8 neighbours, using the real cell size in metres. On a degree grid a cell is narrower east-west than north-south (about 0.68 as wide at 47° N), so this matters for which neighbour is steepest.
+4. If snapping is on, the point moves to the nearest cell (in metres) draining more than 1,000 cells, so a pin dropped beside a creek lands on it.
+5. Every cell that drains to that point is collected and turned into a polygon (rasterio). Area comes from the cell count at that latitude; elevation stats from the DEM cells inside it.
+6. If the polygon touches the edge of the box, it is clipped: the box is enlarged and the run repeats.
 
 ## Data sources
 
