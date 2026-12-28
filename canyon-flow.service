@@ -1,0 +1,13 @@
+[Unit]
+Description=Canyon Flow web app
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/canyon-flow
+ExecStart=%h/canyon-flow/venv/bin/python %h/canyon-flow/server.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

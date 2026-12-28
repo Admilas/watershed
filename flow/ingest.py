@@ -254,7 +254,8 @@ def point_id(lat: float, lon: float) -> str:
 def report_for_point(lat: float, lon: float, name: str = "", ropewiki_title: Optional[str] = None,
                      catchment_result=None, db: str = "data/flow.db", raw_dir: Optional[str] = "data/raw",
                      workdir: str = "output", days: int = 7, gauge_radius_km: float = 25.0,
-                     exponent: float = report.DEFAULT_EXPONENT, state: str = "WA") -> dict:
+                     exponent: float = report.DEFAULT_EXPONENT, state: str = "WA",
+                     snow_cover: bool = True) -> dict:
     """What the web form calls: ingest everything for the user's point, then
     build the flow and condition reports from the store. Blocking; run it in
     a worker thread from async code."""
@@ -273,9 +274,31 @@ def report_for_point(lat: float, lon: float, name: str = "", ropewiki_title: Opt
         store.finish_run(run_id, run.summary)
         rep = report.build(store, cid, exponent=exponent)
         rep["sources"] = run.summary.get(cid, {})
+        if catchment_result is not None and snow_cover:
+            add_snow_cover(rep, catchment_result.polygon, workdir, cid)
         return rep
     finally:
         store.close()
+
+
+def add_snow_cover(rep: dict, polygon, workdir: str, cid: str) -> None:
+    """Satellite snow cover over the catchment (Sentinel-2, latest clear
+    looks over the past month) into the condition report. Best effort."""
+    try:
+        import snowcover  # repo root; needs rasterio (a pysheds dependency)
+        safe = cid.replace(":", "_").replace(",", "_")
+        sc = snowcover.snow_cover(polygon, cache_dir=os.path.join(workdir, "snowcover"),
+                                  image_path=os.path.join(workdir, f"snowcover_{safe}.png"))
+    except Exception as e:
+        logging.exception("satellite snow cover failed")
+        rep.setdefault("sources", {})["sentinel2"] = {"ok": False, "error": str(e)[:300]}
+        return
+    rep.setdefault("sources", {})["sentinel2"] = {"ok": True}
+    cond = rep["conditions"]
+    cond["snow_cover"] = sc.to_dict()
+    flag = report.snow_cover_flag(cond["snow_cover"])
+    if flag:
+        cond["flags"].append(flag)
 
 
 def main(argv: Optional[list[str]] = None) -> int:
