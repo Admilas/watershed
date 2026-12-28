@@ -82,8 +82,22 @@ def test_water_input_stores_snow_and_melts_it():
     wx = {"d1": {"precip_mm": 20, "tmean_c": -3}, "d2": {"precip_mm": 0, "tmean_c": -1},
           "d3": {"precip_mm": 5, "tmean_c": 4}}
     w = rainmodel.water_input(["d1", "d2", "d3"], wx)
-    assert w["d1"] == 0 and w["d2"] == 0
-    assert w["d3"] == pytest.approx(5 + min(20, rainmodel.MELT_MM_PER_C * 4))
+    assert w["d1"] == (0, 0) and w["d2"] == (0, 0)
+    assert w["d3"] == pytest.approx((5, min(20, rainmodel.MELT_MM_PER_C * 4)))
+
+
+def test_elevation_bands_split_rain_and_snow():
+    # 2 C at 1000 m: rain below about 1230 m, snow above, with 6.5 C/km
+    wx = {"d1": {"precip_mm": 10, "tmean_c": 2.0}}
+    bands = [600, 1000, 1400, 1800]
+    rain, melt = rainmodel.water_input(["d1"], wx, 0.0, bands, 1000.0, {"melt_mm_per_c": 0.0})["d1"]
+    assert rain == pytest.approx(10 * 2 / 4) and melt == 0
+    # one band (no hypsometry) calls the whole catchment rain
+    assert rainmodel.water_input(["d1"], wx, 0.0, None, None)["d1"][0] == pytest.approx(10)
+    # the snow on the top bands melts later when it warms up
+    wx["d2"] = {"precip_mm": 0, "tmean_c": 12.0}
+    w = rainmodel.water_input(["d1", "d2"], wx, 0.0, bands, 1000.0, {"melt_mm_per_c": 5.0})
+    assert w["d2"][1] == pytest.approx(10 * 2 / 4)
 
 
 def test_rain_model_learns_synthetic_response_and_beats_persistence():
@@ -93,7 +107,7 @@ def test_rain_model_learns_synthetic_response_and_beats_persistence():
     days = [(d0 + dt.timedelta(days=i)).isoformat() for i in range(800)]
     wx = {d: {"precip_mm": (rnd.expovariate(1 / 15) if rnd.random() < 0.4 else 0.0), "tmean_c": 8.0} for d in days}
     area = 30.0
-    true = [0.0, 0.25, 0.05, 0.0, -0.3, 0.0]  # recession + rain response
+    true = [0.0, 0.25, 0.05, 0.0, -0.3, 0.0, 0.0, 0.0]  # recession + rain response
     win = rainmodel.water_input(days, wx)
     flows, q = {}, 50.0
     for i, d in enumerate(days):
@@ -102,9 +116,9 @@ def test_rain_model_learns_synthetic_response_and_beats_persistence():
         flows[d] = q
     site = {"usgs_id": "X", "name": "X", "area_km2": area}
     X, y = rainmodel._rows(site, flows, win)
-    coef = rainmodel.fit(X, y, ridge=0)
+    coef = rainmodel.fit(X, y, ridge=1e-6)  # no snow here, so the melt terms are all zero
     assert coef[1] == pytest.approx(0.25, abs=0.02) and coef[4] == pytest.approx(-0.3, abs=0.02)
-    s = {sc.horizon_days: sc for sc in rainmodel.evaluate(coef, site, flows, win)}
+    s = {sc.horizon_days: sc for sc in rainmodel.evaluate(coef, site, flows, win, weather=wx)}
     assert s[3].model < 0.05 < s[3].persistence
 
 

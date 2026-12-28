@@ -27,7 +27,8 @@ def gauge(store, usgs_id, area_km2, dist, flows, ropewiki=False):
 def store(tmp_path):
     s = Store(str(tmp_path / "r.db"))
     s.upsert_sites([Site(CID, "canyon", "Dingford Creek", 47.5175, -121.4553, meta={
-        "catchment": {"area_km2": 40.0, "elev_min_m": 400, "elev_mean_m": 1100, "elev_max_m": 1800},
+        "catchment": {"area_km2": 40.0, "elev_min_m": 400, "elev_mean_m": 1100, "elev_max_m": 1800,
+                      "elev_bands_m": [500, 700, 900, 1000, 1100, 1150, 1250, 1400, 1550, 1750]},
         "ropewiki_title": "Dingford Creek", "ropewiki_url": "https://ropewiki.com/Dingford_Creek"})])
     yield s
     s.close()
