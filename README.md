@@ -98,6 +98,7 @@ python server.py --output D:\canyons    # where result files go (default: output
    | Gauge search | How far to look for USGS stream gauges to scale from | 25 km |
    | Area exponent | The `b` in *canyon flow = gauge flow × (canyon area ÷ gauge area)^b*. 1.2 is the tuned value | 1.2 |
    | History | Days of recent gauge, weather and snow data to pull | 7 days |
+   | Rock type | Looks up the geologic map units at the canyon and across the catchment (US and Canada) | on |
    | Satellite snow | Counts snow in Sentinel-2 imagery around the canyon | on |
    | Snow area | Size of the square around the pin that the snow count covers | 5 sq mi |
    | Snow date | Date to look at, back to 2017. Blank means today. Uses the clear images closest to that date, up to 15 days either side | today |
@@ -121,6 +122,8 @@ python server.py --output D:\canyons    # where result files go (default: output
 | Open in CalTopo | Opens CalTopo with the KML loaded. Only works when the app runs on a server the internet can reach; when running on your own computer, download the KML and import it instead |
 
 Files are saved in `output/<name>-<lat>-<lon>/`.
+
+**Rock type**: the geologic map unit at the canyon (name, rock, class, age and which map it came from), then the catchment as a share of igneous, metamorphic, sedimentary rock and loose sediment (glacial drift, alluvium) with a table of its main units. The catchment shares come from about 25 points spread over it. Data is from Macrostrat, which merges state, provincial and national geologic maps, and falls back to the Geological Map of North America where the detailed maps have gaps. If the service is down or no map covers the spot, the section says rock type is unavailable and everything else carries on. Answers are cached in `output/cache/geology/`.
 
 **Snow around the canyon** (satellite snow): the share of the square that is snow-covered, which dates the images were taken, how much was hidden by cloud, the snow line (the elevation above which most ground is snow), a table of snow by elevation band, and a map (white = snow, brown = bare ground, grey hatching = cloud). From November to February treat it as a minimum: low sun leaves steep slopes in shadow and forest hides snow on the ground.
 
@@ -225,11 +228,12 @@ The page uses one endpoint, which you can call yourself. `POST /api/run` with a 
 | `days` | 1 to 60 | 7 |
 | `gauge_radius_km` | 5 to 100 | 25 |
 | `exponent` | 0.5 to 1.2 | 1.2 |
+| `geology` | true/false | true |
 | `snow_box` | true/false | true |
 | `snow_date` | `"YYYY-MM-DD"`, 2017 to today | today |
 | `snow_area_mi2` | 0.5 to 50 | 5 |
 
-The response streams one JSON object per line: `{"log": "..."}` while working, then either `{"result": {...}}` or `{"error": "..."}`. The result has `name`, `lat`, `lon`, `catchment` (area and elevation stats), `geojson` (the outline), `files` (links to the KML, GeoJSON and report), `report` (flow and conditions, or null) and `snow_box`.
+The response streams one JSON object per line: `{"log": "..."}` while working, then either `{"result": {...}}` or `{"error": "..."}`. The result has `name`, `lat`, `lon`, `catchment` (area and elevation stats), `geojson` (the outline), `files` (links to the KML, GeoJSON and report), `report` (flow and conditions, or null), `geology` (rock type, or null when turned off) and `snow_box`.
 
 ```bash
 curl -N -X POST http://localhost:8080/api/run -H "Content-Type: application/json" \
@@ -373,6 +377,7 @@ The tests use a made-up elevation model and saved API responses, so they run off
 | `catchment.py` | Elevation download, catchment, area and elevation stats, cut-off check, cache; also a command-line tool |
 | `hydro.py` | Terrain engine: depression filling, flow direction, accumulation, upstream area |
 | `snowcover.py` | Satellite snow from Sentinel-2: catchment or square around a point, any date since 2017 |
+| `geology.py` | Rock type at a point and across a catchment from Macrostrat; also a command-line tool (`python geology.py 47.45 -121.70`) |
 | `flow/ingest.py` | Pulls all data sources into SQLite; `report_for_point()` for one-off reports |
 | `flow/sources/` | One module per source: `usgs`, `nwps`, `nws`, `openmeteo`, `snotel`, `ropewiki`, `wsc`, `geo` |
 | `flow/report.py` | Builds the flow and condition reports |
@@ -396,6 +401,7 @@ The tests use a made-up elevation model and saved API responses, so they run off
 | Open-Meteo | Recent weather and 16-day forecast over the catchment; historical weather for training |
 | NRCS SNOTEL | Snow water, depth, precipitation and temperature at nearby stations |
 | Sentinel-2 L2A (Microsoft Planetary Computer) | Satellite snow cover, any date since 2017 |
+| Macrostrat (CC-BY 4.0) | Rock type: state, provincial and national geologic maps for the US and Canada |
 | Water Survey of Canada | Gauges for BC canyons (trip-report learning only) |
 | RopeWiki | Canyon names, coordinates, linked gauges, flow notes |
 | USGS The National Map | Topo map tiles on the page |

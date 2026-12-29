@@ -167,3 +167,26 @@ async def test_heartbeat_keeps_quiet_runs_talking(tmp_path, monkeypatch):
     assert status == 200
     assert any("tick" in l for l in lines)
     assert lines[-1] == {"error": "stop"}
+
+
+async def test_run_geology_fail_safe(offline_dem, tmp_path):
+    """Macrostrat unreachable (the test default): the run still finishes and
+    says the rock type is unavailable."""
+    lat, lon = outlet()
+    status, lines, _ = await post_run(tmp_path, {
+        "lat": lat, "lon": lon, "dem": "USGS30m", "snap": False, "expand": 0.1,
+        "flow": False, "snow_box": False,
+    })
+    assert status == 200
+    assert any(str(l.get("log", "")).startswith("Rock type unavailable") for l in lines)
+    g = lines[-1]["result"]["geology"]
+    assert g["ok"] is False and g["errors"]
+
+
+async def test_run_geology_off(offline_dem, tmp_path):
+    lat, lon = outlet()
+    _, lines, _ = await post_run(tmp_path, {
+        "lat": lat, "lon": lon, "dem": "USGS30m", "snap": False, "expand": 0.1,
+        "flow": False, "snow_box": False, "geology": False,
+    })
+    assert lines[-1]["result"]["geology"] is None
