@@ -29,7 +29,7 @@ docker run -p 8080:8080 canyon-flow
 ```bash
 fly deploy
 ```
-App is configured for the 'sea' region with 1GB memory. `.github/workflows/deploy.yml` deploys to Fly.io on every merge to main once the repo has a `FLY_API_TOKEN` secret (a Fly org token); the app name is the `FLY_APP` repo variable, else `canyon-flow`. Hosting knobs (env): `MAX_RUNS` (runs at once, default 2), `OUTPUT_MAX_AGE_H` (hours run files are kept, default 24). `/api/run` sends `{"tick": n}` lines every 15 s so proxies don't drop quiet runs.
+App is configured for the 'sea' region with 1GB memory. Hosting knobs (env): `MAX_RUNS` (runs at once, default 2), `OUTPUT_MAX_AGE_H` (hours run files are kept, default 24). `/api/run` sends `{"tick": n}` lines every 15 s so proxies don't drop quiet runs.
 
 ## Architecture
 
