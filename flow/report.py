@@ -557,6 +557,12 @@ def to_markdown(rep: dict) -> str:
             lines += [f"| {b['lo_m']:.0f}–{b['hi_m']:.0f} m | {b['area_km2']:.2f} km² | "
                       f"{'n/a' if b['snow_fraction'] is None else '%.0f%%' % (b['snow_fraction'] * 100)} | "
                       f"{b['clear_fraction'] * 100:.0f}% |" for b in sc["bands"]]
+    if cond.get("geology"):
+        try:
+            import geology  # repo root module
+            lines += geology.to_markdown(cond["geology"])
+        except ImportError:
+            pass
     if cond["ropewiki"]:
         rw = cond["ropewiki"]
         lines += ["", f"RopeWiki: [{rw['title']}]({rw['url']})"]

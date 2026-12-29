@@ -176,6 +176,7 @@ async function submit(e) {
         snow_box: $('snow_box').checked,
         snow_area_mi2: +$('snow_area_mi2').value,
         snow_date: $('snow_date').value || null,
+        geology: $('geology').checked,
     };
     const url = new URL(location);
     if (body.name) url.searchParams.set('name', body.name); else url.searchParams.delete('name');
@@ -243,6 +244,7 @@ function showResult(res) {
             <a class="button secondary" href="${esc(caltopo)}" target="_blank" rel="noopener"
                title="CalTopo loads the KML from this server, so it only works when the server is reachable from the internet">Open in CalTopo</a>
         </p>
+        ${res.geology ? renderGeology(res.geology) : ''}
         ${res.snow_box ? renderSnowBox(res.snow_box) : ''}
         ${res.report ? renderReport(res.report) : ''}`;
     $('result').hidden = false;
@@ -279,6 +281,33 @@ function renderFlow(f) {
             within one step ${pc(r.loo_within_one)} (always guessing the usual rating: ${pc(r.usual_rating_exact)}).`}</p>`;
     }
     return html + f.notes.map(t => `<p class="note">${esc(t)}</p>`).join('');
+}
+
+function renderGeology(g) {
+    const pct = v => `${Math.round(v * 100)}%`;
+    const unit = u => {
+        const lith = u.lithology && u.lithology.toLowerCase() !== u.name.toLowerCase() ? `: ${esc(u.lithology)}` : '';
+        const extra = [u.rock_class, u.age].filter(Boolean).map(esc).join(', ');
+        return `${esc(u.name)}${lith}${extra ? ` <span class="note">(${extra})</span>` : ''}`;
+    };
+    let html = '<h3>Rock type</h3>';
+    if (!g.ok) {
+        return html + `<p>Rock type isn't available here${g.errors && g.errors.length ? ` (${esc(g.errors.join('; '))})` : ''}.</p>`;
+    }
+    html += g.canyon
+        ? `<p><b>At the canyon:</b> ${unit(g.canyon)}${g.canyon.source ? ` <span class="note">· map: ${esc(g.canyon.source)}</span>` : ''}</p>`
+        : '<p><b>At the canyon:</b> no map data.</p>';
+    const cm = g.catchment;
+    if (cm && cm.ok) {
+        html += `<p><b>Catchment:</b> ${Object.entries(cm.classes).map(([c, s]) => `${pct(s)} ${esc(c)}`).join(', ')}</p>
+            <table><tr><th>Share</th><th>Unit</th><th>Class</th><th>Age</th></tr>
+            ${cm.units.map(u => `<tr><td>${pct(u.share)}</td>
+                <td>${esc(u.name)}${u.lithology && u.lithology.toLowerCase() !== u.name.toLowerCase() ? `<br><span class="note">${esc(u.lithology)}</span>` : ''}</td>
+                <td>${esc(u.rock_class || '')}</td><td>${esc(u.age || '')}</td></tr>`).join('')}</table>`;
+    } else if (cm) {
+        html += `<p><b>Catchment:</b> not available (${esc(cm.error || 'no data')}).</p>`;
+    }
+    return html + `<p class="note">${esc(g.source)} (macrostrat.org), from state, provincial and national geologic maps.</p>`;
 }
 
 function renderSnowBox(sb) {

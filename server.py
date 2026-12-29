@@ -35,6 +35,7 @@ from xml.sax.saxutils import escape
 from aiohttp import web
 
 import catchment
+import geology
 import snowcover
 from flow import ingest as flow_ingest
 from flow import report as flow_report
@@ -117,6 +118,7 @@ class RunRequest:
     snow_box: bool = True
     snow_date: Optional[str] = None   # YYYY-MM-DD; default today
     snow_area_mi2: float = snowcover.DEFAULT_AREA_MI2
+    geology: bool = True              # rock type at the canyon and over the catchment
 
     @classmethod
     def from_dict(cls, data: dict) -> "RunRequest":
@@ -143,6 +145,7 @@ class RunRequest:
             snow_box=_bool(data.get("snow_box", True)),
             snow_date=_date(data.get("snow_date")),
             snow_area_mi2=_num(data, "snow_area_mi2", snowcover.DEFAULT_AREA_MI2, 0.5, 50),
+            geology=_bool(data.get("geology", True)),
         )
 
 
@@ -245,6 +248,7 @@ class RunResult:
     files: dict = field(default_factory=dict)
     report: Optional[dict] = None
     snow_box: Optional[dict] = None
+    geology: Optional[dict] = None
 
     def to_dict(self) -> dict:
         return {
@@ -256,6 +260,7 @@ class RunResult:
             "files": self.files,
             "report": self.report,
             "snow_box": self.snow_box,
+            "geology": self.geology,
         }
 
 
@@ -279,6 +284,18 @@ async def run(req: RunRequest, say: LogFn, outdir: str = OUTPUT_DIR) -> RunResul
     }
     out = RunResult(req, name, result, files)
 
+    if req.geology:
+        await say("Rock type at the canyon and across the catchment (Macrostrat geologic maps)...")
+        try:  # rock_report never raises, but the run must not hinge on it
+            out.geology = await asyncio.to_thread(
+                geology.rock_report, req.lat, req.lon, result.polygon,
+                cache_dir=os.path.join(outdir, "cache", "geology"),
+            )
+        except Exception as e:
+            log.exception("geology failed")
+            out.geology = {"ok": False, "canyon": None, "catchment": None, "errors": [str(e)[:200]]}
+        await say(geology.summary(out.geology))
+
     if req.flow:
         await say("Flow and condition report: gauges, NOAA, NWS, Open-Meteo, SNOTEL, RopeWiki...")
         try:
@@ -298,6 +315,8 @@ async def run(req: RunRequest, say: LogFn, outdir: str = OUTPUT_DIR) -> RunResul
             sc = out.report.get("conditions", {}).get("snow_cover") or {}
             if sc.get("image"):  # file path -> URL the page can load
                 sc["image"] = output_url(sc["image"], outdir)
+            if out.geology is not None:
+                out.report["conditions"]["geology"] = out.geology
             md = write_text(os.path.join(folder, "flow-report.md"), flow_report.to_markdown(out.report))
             files["report_md"] = output_url(md, outdir)
             est = out.report["flow"]["estimate_cfs"]

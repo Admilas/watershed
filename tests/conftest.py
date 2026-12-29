@@ -66,3 +66,16 @@ def offline_dem(monkeypatch, dem_path):
 
     monkeypatch.setattr(catchment, "fetch_dem", fake_fetch)
     return calls
+
+
+@pytest.fixture(autouse=True)
+def offline_geology(monkeypatch):
+    """No Macrostrat calls from tests: lookups fail like an outage unless a
+    test installs its own fake."""
+    import geology
+
+    def no_network(url, params):
+        raise geology.HttpError(url, None, "network disabled in tests")
+
+    monkeypatch.setattr(geology, "fetch_json", no_network)
+    monkeypatch.setattr(geology, "_lith_defs", None)
