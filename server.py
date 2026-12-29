@@ -44,6 +44,11 @@ from flow.sources import ropewiki
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(HERE, "static")
 OUTPUT_DIR = "output"
+# Hosting limits: runs at once (each holds a few DEM grids in memory) and how
+# long run files are kept before they are swept (the point cache is kept).
+MAX_RUNS = int(os.environ.get("MAX_RUNS", 2))
+OUTPUT_MAX_AGE_H = float(os.environ.get("OUTPUT_MAX_AGE_H", 24))
+HEARTBEAT_S = 15
 
 log = logging.getLogger("canyonflow")
 
@@ -195,6 +200,32 @@ def write_text(path: str, text: str) -> str:
     return path
 
 
+def sweep_outputs(outdir: str, max_age_h: float = OUTPUT_MAX_AGE_H, keep=("cache",)) -> int:
+    """Delete run files older than max_age_h so a hosted disk does not fill up."""
+    if max_age_h <= 0:
+        return 0
+    cutoff = dt.datetime.now().timestamp() - max_age_h * 3600
+    removed = 0
+    for root, dirs, files in os.walk(outdir, topdown=True):
+        if root == outdir:
+            dirs[:] = [d for d in dirs if d not in keep]
+        for f in files:
+            path = os.path.join(root, f)
+            try:
+                if os.path.getmtime(path) < cutoff:
+                    os.remove(path)
+                    removed += 1
+            except OSError:
+                pass
+    for root, dirs, files in os.walk(outdir, topdown=False):
+        if root != outdir and not os.listdir(root):
+            try:
+                os.rmdir(root)
+            except OSError:
+                pass
+    return removed
+
+
 def output_url(path: str, outdir: str) -> str:
     """Where the page can download a file written under outdir."""
     rel = os.path.relpath(path, outdir).replace(os.sep, "/")
@@ -319,12 +350,32 @@ async def handle_run(request: web.Request) -> web.StreamResponse:
         log.info(msg)
         await send({"log": msg})
 
+    async def heartbeat() -> None:
+        # Some steps (gauge history, NOAA) go a minute without a log line;
+        # hosting proxies drop a silent connection, so keep it talking.
+        n = 0
+        while True:
+            await asyncio.sleep(HEARTBEAT_S)
+            n += 1
+            await send({"tick": n})
+
+    beat = asyncio.create_task(heartbeat())
     try:
-        result = await run(req, say, request.app["outdir"])
+        runs: asyncio.Semaphore = request.app["runs"]
+        if runs.locked():
+            await say("Another run is in progress; yours starts when it finishes...")
+        async with runs:
+            outdir = request.app["outdir"]
+            await asyncio.to_thread(sweep_outputs, outdir)
+            result = await run(req, say, outdir)
         await send({"result": result.to_dict()})
+    except (ConnectionResetError, asyncio.CancelledError):
+        raise  # the page went away
     except Exception as e:  # noqa: BLE001 - report any failure to the page
         log.exception("run failed")
         await send({"error": str(e) or type(e).__name__})
+    finally:
+        beat.cancel()
     await resp.write_eof()
     return resp
 
@@ -365,6 +416,7 @@ def make_app(outdir: str = OUTPUT_DIR) -> web.Application:
     os.makedirs(outdir, exist_ok=True)
     app = web.Application()
     app["outdir"] = outdir
+    app["runs"] = asyncio.Semaphore(MAX_RUNS)
     app.router.add_get("/", handle_index)
     app.router.add_post("/api/run", handle_run)
     app.router.add_get("/api/ropewiki/search", handle_ropewiki_search)

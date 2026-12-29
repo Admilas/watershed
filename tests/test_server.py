@@ -137,3 +137,33 @@ def test_snow_date_validated():
         server.RunRequest.from_dict({"coordinates": "47.5,-121.4", "snow_date": "2010-01-01"})
     with pytest.raises(server.BadRequest):
         server.RunRequest.from_dict({"coordinates": "47.5,-121.4", "snow_date": "July"})
+
+
+def test_sweep_outputs_keeps_cache_and_new_files(tmp_path):
+    old = tmp_path / "run-a" / "catchment.kml"
+    new = tmp_path / "run-b" / "catchment.kml"
+    cached = tmp_path / "cache" / "point.json"
+    for p in (old, new, cached):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("x")
+    two_days_ago = os.path.getmtime(new) - 48 * 3600
+    os.utime(old, (two_days_ago, two_days_ago))
+    os.utime(cached, (two_days_ago, two_days_ago))
+    assert server.sweep_outputs(str(tmp_path), max_age_h=24) == 1
+    assert not old.exists() and not old.parent.exists()
+    assert new.exists() and cached.exists()
+
+
+async def test_heartbeat_keeps_quiet_runs_talking(tmp_path, monkeypatch):
+    import asyncio
+
+    async def slow_run(req, say, outdir):
+        await asyncio.sleep(0.25)
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(server, "HEARTBEAT_S", 0.05)
+    monkeypatch.setattr(server, "run", slow_run)
+    status, lines, _ = await post_run(tmp_path, {"lat": 47.5, "lon": -121.4})
+    assert status == 200
+    assert any("tick" in l for l in lines)
+    assert lines[-1] == {"error": "stop"}
