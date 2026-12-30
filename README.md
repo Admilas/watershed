@@ -404,7 +404,7 @@ Each source runs on its own, so one failing doesn't stop the rest.
 
 ### Satellite snow
 
-Sentinel-2 images (20 m pixels, a pass every 2–5 days) are read straight from Microsoft Planetary Computer, only the pixels over the area. A pixel is snow when it is bright and much brighter in green than in short-wave infrared (NDSI above 0.4), or when the image's own classification says snow; clouds and cloud shadows come from that classification. Since most Cascade passes are partly cloudy, each pixel takes its value from the best clear image: the newest one for the catchment count, the one closest to the chosen date for the square around the canyon. Elevation bands and the snow line come from the 3DEP elevation data on the same grid.
+Sentinel-2 images (20 m pixels, a pass every 2–5 days) are read straight from Microsoft Planetary Computer, only the pixels over the area. A pixel is snow when it is bright, much brighter in green than in short-wave infrared (NDSI above 0.4) and nearly as bright in near infrared as in green (which rules out murky glacial water). Clouds and cloud shadows come from the image's own classification, widened by 60 m because cloud edges are often missed, and within 400 m of a cloud only clear-cut snow counts; doubtful pixels there are treated as hidden by cloud. See `flow/validation/snow/CLOUDS.md`. Since most Cascade passes are partly cloudy, each pixel takes its value from the best clear image: the newest one for the catchment count, the one closest to the chosen date for the square around the canyon. Elevation bands and the snow line come from the 3DEP elevation data on the same grid.
 
 ### Catchment delineation
 
