@@ -8,9 +8,10 @@ just a picture.
 
 For each scene only the pixels over the catchment are read (cloud-optimised
 GeoTIFF range requests, a few hundred KB per scene). A pixel is snow when
-NDSI = (green - SWIR) / (green + SWIR) > 0.4 and it is bright in green
-(the standard MODIS/Sentinel snow test), or when Sen2Cor's scene
-classification (SCL) calls it snow. Clouds and cloud shadows come from SCL.
+NDSI = (green - SWIR) / (green + SWIR) > 0.4, it is bright in green (the
+standard MODIS/Sentinel snow test) and about as bright in NIR. Clouds and
+cloud shadows come from Sen2Cor's scene classification (SCL), grown by a
+buffer, and doubtful snow near cloud counts as cloud (see `classify`).
 
 Sentinel-2 passes every 2-5 days, and in the Cascades most passes are at
 least partly cloudy, so `snow_cover()` builds a composite: it walks back from
@@ -68,7 +69,11 @@ GREEN_SNOW_SHADOW = 0.06     # relaxed green test in Sen2Cor "dark" (terrain sha
 NDSI_RESCUE = 0.6            # cloud-flagged pixel counts as snow above this NDSI ...
 SWIR_RESCUE = 0.15           # ... and below this SWIR reflectance ...
 RESCUE_MAX_CLOUD = 0.7       # ... unless more than this share of the scene is flagged cloudy
-CLASSIFIER_VERSION = 2       # bump when classify() changes (invalidates cached maps)
+SNOW_NIR_GREEN = 0.4         # snow is nearly as bright in NIR as green; murky water isn't
+CLOUD_BUFFER_PX = 3          # pixels (20 m) around a flagged cloud that count as cloud
+NEAR_CLOUD_PX = 20           # within this many pixels of cloud or its shadow ...
+NEAR_CLOUD_NDSI = 0.6        # ... only snow with NDSI above this counts
+CLASSIFIER_VERSION = 3       # bump when classify() changes (invalidates cached maps)
 DEFAULT_LOOKBACK_DAYS = 30
 DEFAULT_MAX_DATES = 12       # most acquisition dates a composite reads
 DEFAULT_MIN_CLEAR = 0.6      # series: drop dates where less than this is visible
@@ -101,33 +106,69 @@ def _baseline(pb: Optional[str]) -> float:
         return 0.0
 
 
-def classify(green: np.ndarray, swir: np.ndarray, scl: np.ndarray) -> np.ndarray:
-    """Per-pixel NODATA / CLEAR_BARE / CLEAR_SNOW / CLOUD from green (B03) and
-    SWIR (B11) reflectance and the SCL band, all on the same grid.
+def classify(green: np.ndarray, swir: np.ndarray, scl: np.ndarray,
+             nir: Optional[np.ndarray] = None) -> np.ndarray:
+    """Per-pixel NODATA / CLEAR_BARE / CLEAR_SNOW / CLOUD from green (B03),
+    SWIR (B11) and, when given, NIR (B8A) reflectance and the SCL band, all
+    on the same 2-D grid.
 
     Snow is the spectral test (NDSI and green brightness), not SCL's snow
-    class, because Sen2Cor sometimes calls bright cloud "snow". Ice clouds
-    can also pass a loose NDSI test (0.4-0.57 seen over Ashton), so a pixel
-    Sen2Cor flags as medium-probability cloud or cirrus counts as snow only
-    when it looks like clean snow (NDSI > 0.6, SWIR < 0.15), and never when
-    most of the scene is flagged cloudy."""
+    class, because Sen2Cor sometimes calls bright cloud "snow". On top of
+    Sen2Cor's cloud flags:
+
+    - Ice clouds can pass a loose NDSI test (0.4-0.57 seen over Ashton), so a
+      pixel Sen2Cor flags as medium-probability cloud or cirrus counts as
+      snow only when it looks like clean snow (NDSI > 0.6, SWIR < 0.15), and
+      never when most of the scene is flagged cloudy.
+    - Cloud edges and the thin cloud around them are often left unflagged
+      and look like dirty snow, so every pixel within CLOUD_BUFFER_PX of a
+      flagged cloud is treated as cloud, and within NEAR_CLOUD_PX of a cloud
+      or its shadow only clear-cut snow (NDSI > NEAR_CLOUD_NDSI) counts;
+      a doubtful pixel there is called cloud (not seen), not bare.
+    - Snow is about as bright in NIR as in green; murky (glacial-silt) water
+      and haze over it pass NDSI but are dark in NIR, so snow also needs
+      NIR / green > SNOW_NIR_GREEN."""
     with np.errstate(divide="ignore", invalid="ignore"):
         ndsi = (green - swir) / (green + swir)
     ndsi = np.nan_to_num(ndsi, nan=-1.0)
     spectral = (ndsi > NDSI_SNOW) & (
         (green > GREEN_SNOW) | ((scl == SCL_DARK) & (green > GREEN_SNOW_SHADOW))
     )
+    if nir is not None:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            spectral &= np.nan_to_num(nir / green, nan=0.0) > SNOW_NIR_GREEN
     valid = ~np.isin(scl, (SCL_NODATA, SCL_SATURATED))
     flagged = np.isin(scl, (SCL_CLOUD_SHADOW, SCL_CLOUD_MED, SCL_CLOUD_HIGH, SCL_CIRRUS))
     mostly_cloudy = valid.any() and flagged[valid].mean() > RESCUE_MAX_CLOUD
-    rescue = ~mostly_cloudy & np.isin(scl, (SCL_CLOUD_MED, SCL_CIRRUS)) & (ndsi > NDSI_RESCUE) & (swir < SWIR_RESCUE)
+    rescue = (~mostly_cloudy & np.isin(scl, (SCL_CLOUD_MED, SCL_CIRRUS))
+              & (ndsi > NDSI_RESCUE) & (swir < SWIR_RESCUE) & spectral)
     cloud = flagged & ~rescue
+    sky = np.isin(scl, (SCL_CLOUD_MED, SCL_CLOUD_HIGH, SCL_CIRRUS)) & ~rescue
+    cloud |= _grow(sky, CLOUD_BUFFER_PX)
+    cloud |= _grow(cloud, NEAR_CLOUD_PX) & spectral & (ndsi < NEAR_CLOUD_NDSI)
     snow = spectral & (scl != SCL_WATER) & ~cloud
     out = np.full(scl.shape, CLEAR_BARE, dtype=np.uint8)
     out[snow] = CLEAR_SNOW
     out[cloud] = CLOUD
     out[~valid] = NODATA
     return out
+
+
+def _grow(mask: np.ndarray, px: int) -> np.ndarray:
+    """Dilate a boolean mask by px pixels (city-block distance); a 1-D
+    array is treated as one row."""
+    if px <= 0 or not mask.any():
+        return mask.copy()
+    m = np.atleast_2d(mask)
+    out = m.copy()
+    for _ in range(px):
+        grown = out.copy()
+        grown[1:] |= out[:-1]
+        grown[:-1] |= out[1:]
+        grown[:, 1:] |= out[:, :-1]
+        grown[:, :-1] |= out[:, 1:]
+        out = grown
+    return out.reshape(mask.shape)
 
 
 # ----------------------------------------------------------------- grid
@@ -305,8 +346,10 @@ def read_scene(item: dict, grid: Grid) -> np.ndarray:
             return np.zeros(scl.shape, np.uint8)
         green_dn = read_band(a["B03"]["href"], grid, "average")
         swir_dn = read_band(a["B11"]["href"], grid, "bilinear")
-    cls = classify(reflectance(green_dn, pb), reflectance(swir_dn, pb), scl)
-    cls[(green_dn == 0) | (swir_dn == 0)] = NODATA
+        nir_dn = read_band(a["B8A"]["href"], grid, "bilinear")
+    missing = (green_dn == 0) | (swir_dn == 0) | (nir_dn == 0)
+    scl = np.where(missing, SCL_NODATA, scl).astype(scl.dtype)  # no buffer from off-scene edges
+    cls = classify(reflectance(green_dn, pb), reflectance(swir_dn, pb), scl, reflectance(nir_dn, pb))
     return cls
 
 

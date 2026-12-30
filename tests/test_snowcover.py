@@ -38,6 +38,52 @@ def test_ice_cloud_is_not_snow_but_snow_flagged_as_cirrus_is():
     assert S.classify(green, swir, scl)[0] == S.CLOUD
 
 
+def test_murky_water_is_not_snow():
+    # glacial-silt water in Howe Sound (Britannia): passes NDSI and green, dark in NIR
+    one = lambda *v: np.array([v], np.float32)
+    scl = np.array([[7]], np.uint8)
+    assert S.classify(one(0.23), one(0.045), scl, one(0.048))[0, 0] == S.CLEAR_BARE
+    assert S.classify(one(0.70), one(0.10), scl, one(0.60))[0, 0] == S.CLEAR_SNOW
+
+
+def _scene(n=60):
+    """A clear bare scene with a cloud in the middle columns and a row of
+    snow-like pixels across it."""
+    green = np.full((n, n), 0.07, np.float32)
+    swir = np.full((n, n), 0.25, np.float32)
+    nir = np.full((n, n), 0.30, np.float32)
+    scl = np.full((n, n), 4, np.uint8)
+    scl[:, 28:32] = 9
+    return green, swir, nir, scl
+
+
+def test_cloud_edges_are_cloud_not_snow():
+    green, swir, nir, scl = _scene()
+    # unflagged thin cloud next to the cloud: dirty-snow look (NDSI ~0.45)
+    green[10, 33:36], swir[10, 33:36] = 0.18, 0.068
+    # same look far from the cloud counts as snow
+    green[10, 55:58], swir[10, 55:58] = 0.18, 0.068
+    # clean snow (NDSI ~0.75) near the cloud but outside the buffer still counts
+    green[20, 40:43], swir[20, 40:43] = 0.70, 0.10
+    c = S.classify(green, swir, scl, nir)
+    assert (c[10, 33:36] == S.CLOUD).all()             # inside the edge buffer
+    assert (c[10, 55:58] == S.CLEAR_SNOW).all()
+    assert (c[20, 40:43] == S.CLEAR_SNOW).all()
+    assert c[30, 31 + S.CLOUD_BUFFER_PX] == S.CLOUD
+    assert c[30, 32 + S.CLOUD_BUFFER_PX] == S.CLEAR_BARE   # bare ground near cloud stays seen
+    # doubtful snow a bit further out is called cloud (unseen), not bare
+    green[40, 40], swir[40, 40] = 0.18, 0.068
+    assert S.classify(green, swir, scl, nir)[40, 40] == S.CLOUD
+
+
+def test_grow():
+    m = np.zeros((5, 5), bool)
+    m[2, 2] = True
+    assert S._grow(m, 1).sum() == 5
+    assert S._grow(m, 2).sum() == 13
+    assert S._grow(np.array([False, True, False]), 1).tolist() == [True, True, True]
+
+
 def test_reflectance_offset_by_processing_baseline():
     dn = np.array([3000], np.uint16)
     assert S.reflectance(dn, "03.01")[0] == pytest.approx(0.30)
